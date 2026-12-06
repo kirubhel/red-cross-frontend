@@ -23,9 +23,25 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     : 'en';
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('language', locale);
+    if (typeof window === 'undefined') return;
+    const stored = localStorage.getItem('language') as Language | null;
+    // A saved choice wins over a fresh visit that landed on the default locale.
+    if (
+      stored &&
+      SUPPORTED_LOCALES.includes(stored) &&
+      stored !== locale &&
+      !sessionStorage.getItem('ercs-locale-applied')
+    ) {
+      sessionStorage.setItem('ercs-locale-applied', '1');
+      const segments = window.location.pathname.split('/');
+      if (segments.length > 1 && SUPPORTED_LOCALES.includes(segments[1] as Language)) {
+        segments[1] = stored;
+        window.location.pathname = segments.join('/');
+        return;
+      }
     }
+    localStorage.setItem('language', locale);
+    document.cookie = `NEXT_LOCALE=${locale};path=/;max-age=31536000;SameSite=Lax`;
   }, [locale]);
 
   // Locale switching: always a full page navigation — no router hook needed.
@@ -33,6 +49,8 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const setLang = useCallback((newLang: Language) => {
     if (typeof window === 'undefined') return;
     localStorage.setItem('language', newLang);
+    sessionStorage.setItem('ercs-locale-applied', '1');
+    document.cookie = `NEXT_LOCALE=${newLang};path=/;max-age=31536000;SameSite=Lax`;
     const segments = window.location.pathname.split('/');
     if (segments.length > 1 && SUPPORTED_LOCALES.includes(segments[1] as Language)) {
       segments[1] = newLang;

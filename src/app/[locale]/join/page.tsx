@@ -93,6 +93,20 @@ export default function JoinSelectionPage() {
             </div>
           </motion.div>
         </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-5xl w-full mt-8">
+          {[
+            { href: "/join/member?group=school-club", title: "School club", text: "Register a school club and its members as their own membership." },
+            { href: "/join/member?group=youth-club", title: "Youth club", text: "Register a youth club separately from a school or a company." },
+            { href: "/join/member?group=organization", title: "Organization", text: "Register a company, association, or other organization." },
+          ].map((item) => (
+            <Link key={item.href} href={item.href} className="rounded-2xl border-2 border-gray-100 bg-white p-5 hover:border-black transition-colors">
+              <h2 className="text-base font-black text-black">{item.title}</h2>
+              <p className="mt-2 text-xs font-medium text-black/60 leading-relaxed">{item.text}</p>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-black text-[#ED1C24]">Open this form <ChevronRight className="h-3.5 w-3.5" /></span>
+            </Link>
+          ))}
+        </div>
       </main>
     </div>
   );

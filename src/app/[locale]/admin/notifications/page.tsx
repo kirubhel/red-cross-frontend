@@ -394,6 +394,9 @@ function BroadcastModal({
       } else if (targetAudience === "SINGLE") {
         payload.target_value = singleRecipient.trim();
         payload.region = singleRecipient.trim();
+      } else if (targetAudience === "REGIONAL_ADMIN" || targetAudience === "ZONAL_ADMIN" || targetAudience === "SUPER_ADMIN") {
+        payload.target_type = "ADMIN_LEVEL";
+        payload.target_value = targetAudience;
       }
 
       await api.post("/notifications", payload);
@@ -506,6 +509,31 @@ function BroadcastModal({
               ))}
             </div>
 
+            <div className="space-y-2 pt-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Admin level</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  { id: "REGIONAL_ADMIN", label: "Regional admins" },
+                  { id: "ZONAL_ADMIN", label: "Zonal admins" },
+                  { id: "SUPER_ADMIN", label: "Super admins" },
+                ].map((level) => (
+                  <button
+                    type="button"
+                    key={level.id}
+                    onClick={() => setTargetAudience(level.id)}
+                    className={cn(
+                      "p-2.5 rounded-xl border text-xs font-black transition-all text-center",
+                      targetAudience === level.id
+                        ? "bg-black text-white border-black"
+                        : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100"
+                    )}
+                  >
+                    {level.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {targetAudience === "SINGLE" && (
               <div className="pt-2 space-y-1">
                 <Input
@@ -588,6 +616,12 @@ function BroadcastModal({
                 ? `members and volunteers in ${selectedRegion}`
                 : targetAudience === "TOPIC"
                 ? `the "${topicName.trim() || "all_users"}" topic`
+                : targetAudience === "REGIONAL_ADMIN"
+                ? "regional admins"
+                : targetAudience === "ZONAL_ADMIN"
+                ? "zonal admins"
+                : targetAudience === "SUPER_ADMIN"
+                ? "super admins"
                 : singleRecipient.trim() || "one recipient"}
             </strong>
             . It cannot be recalled once sent.

@@ -51,7 +51,9 @@ import {
   Users,
   Layers,
   Sparkles,
-  Check
+  Check,
+  Plus,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import api from "@/lib/api";
@@ -60,6 +62,10 @@ import { getRegionName, getZoneName, REGIONS } from "@/lib/constants";
 import { getUserScope } from "@/lib/auth-scope";
 
 import { PageHeader } from "@/components/admin/page-ui";
+import { ImportReviewDialog } from "@/components/admin/ImportReviewDialog";
+import { useImportFlow } from "@/components/admin/useImportFlow";
+import { buildTemplateWorkbook, downloadWorkbook } from "@/lib/excel-import";
+import { corporateMemberImportConfig } from "@/lib/import-columns";
 type Organization = {
   id: string;
   /** 0 or missing: no region assigned yet. */
@@ -211,6 +217,42 @@ export default function AdminOrganizationsPage() {
   useEffect(() => {
     setCanAssignRegion(getUserScope().isSuperAdmin);
   }, []);
+
+  const recordedMemberImport = useImportFlow({
+    getConfig: () => corporateMemberImportConfig(REGIONS.map((region) => ({ id: region.id, name: region.name }))),
+    regions: REGIONS.map((region) => ({ id: region.id, name: region.name })),
+    fileLabel: "organization_members",
+    batchSize: 25,
+    submit: async (batch) => {
+      const people = batch.map(({ clean }) => ({
+        first_name: clean.firstName,
+        father_name: clean.fatherName,
+        grandfather_name: clean.grandfatherName || "",
+        email: clean.email || "",
+        phone_number: clean.phone,
+        national_id: clean.nationalId || "",
+        date_of_birth: clean.dob || "",
+        gender: clean.gender || "",
+        region: Number(clean.region) || 0,
+        membership_type: clean.membershipType,
+        metadata: JSON.stringify({ organization_name: clean.organizationName || "" }),
+      }));
+      const res = await api.post("/person/bulk", people);
+      return (res.data as { success: boolean; error?: string }[]).map((row) => (row.success ? null : row.error || "Could not save this row."));
+    },
+  });
+
+  const downloadRecordedMembersTemplate = async () => {
+    try {
+      const workbook = await buildTemplateWorkbook(
+        corporateMemberImportConfig(REGIONS.map((region) => ({ id: region.id, name: region.name })))
+      );
+      await downloadWorkbook(workbook, "ercs_corporate_member_import_template.xlsx");
+      toast.success("Template downloaded. Fill it, then use Add to import the file.");
+    } catch {
+      toast.error("Failed to generate the Excel template.");
+    }
+  };
 
   // Only a super admin assigns an area. Organizations without one are invisible to
   // regional and zonal admins until it is set. The update call replaces every profile
@@ -518,6 +560,32 @@ export default function AdminOrganizationsPage() {
           </>
         }
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          onClick={downloadRecordedMembersTemplate}
+          variant="outline"
+          className="h-10 rounded-xl px-4 text-xs font-bold border-gray-200"
+        >
+          <Download className="mr-2 h-4 w-4" /> Excel template
+        </Button>
+        <Button type="button" className="h-10 rounded-xl px-4 text-xs font-bold bg-[#ED1C24] hover:bg-black text-white" asChild>
+          <label className="cursor-pointer">
+            <Plus className="mr-2 h-4 w-4" /> Add recorded members
+            <input
+              type="file"
+              accept=".xlsx,.xls"
+              className="sr-only"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) await recordedMemberImport.openFile(file);
+              }}
+            />
+          </label>
+        </Button>
+      </div>
 
       {/* Main Navigation Tabs */}
       <div className="flex items-center gap-2 border-b border-gray-200">
@@ -1927,6 +1995,13 @@ export default function AdminOrganizationsPage() {
           </div>
         </div>
       )}
+      <ImportReviewDialog
+        state={recordedMemberImport.state}
+        noun="members"
+        onImportValid={recordedMemberImport.importValid}
+        onDownloadErrors={() => recordedMemberImport.downloadErrors()}
+        onClose={recordedMemberImport.close}
+      />
     </div>
   );
 }

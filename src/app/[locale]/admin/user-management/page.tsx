@@ -154,6 +154,10 @@ export default function UserManagementPage() {
   const [editRole, setEditRole] = useState<number>(5);
   const [editStatus, setEditStatus] = useState<string>("ACTIVE");
   const [editBranch, setEditBranch] = useState<string>("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editFirstName, setEditFirstName] = useState("");
+  const [editFatherName, setEditFatherName] = useState("");
   const [activeTab, setActiveTab] = useState<"ADMIN" | "MEMBER">("ADMIN");
 
   // Geographic state
@@ -503,6 +507,10 @@ export default function UserManagementPage() {
     }
     setEditStatus(user.status || "ACTIVE");
     setEditBranch(user.branch_id || "");
+    setEditEmail(user.email || "");
+    setEditPhone(user.phone_number || "");
+    setEditFirstName("");
+    setEditFatherName("");
     setShowCreate(false);
   };
 
@@ -510,7 +518,7 @@ export default function UserManagementPage() {
     if (!selectedUser) return;
     setSaving(true);
     try {
-      await api.put(`/users/${selectedUser.id}`, {
+      const body: Record<string, string | number> = {
         id: selectedUser.id,
         role: editRole,
         region_id: selectedUser.region_id,
@@ -518,12 +526,19 @@ export default function UserManagementPage() {
         woreda_id: selectedUser.woreda_id,
         branch_id: editBranch,
         status: editStatus,
-      });
+      };
+      if (editEmail.trim()) body.email = editEmail.trim();
+      if (editPhone.trim()) body.phone_number = editPhone.trim();
+      if (editFirstName.trim()) body.first_name = editFirstName.trim();
+      if (editFatherName.trim()) body.father_name = editFatherName.trim();
+      await api.put(`/users/${selectedUser.id}`, body);
       toast.success("User updated successfully.", { icon: <CheckCircle2 className="h-5 w-5 text-green-500" /> });
       setSelectedUser(null);
       fetchUsers();
-    } catch {
-      toast.error("Failed to update user.", { icon: <XCircle className="h-5 w-5 text-[#ED1C24]" /> });
+    } catch (err: any) {
+      const data = err?.response?.data;
+      const msg = typeof data === "string" ? data : data?.message || "Failed to update user.";
+      toast.error(msg, { icon: <XCircle className="h-5 w-5 text-[#ED1C24]" /> });
     } finally {
       setSaving(false);
     }
@@ -618,6 +633,10 @@ export default function UserManagementPage() {
           </>
         }
       />
+
+      <p className="text-xs text-gray-600 leading-relaxed">
+        Super admins can edit any admin profile and delete mistaken accounts. A regional admin sees that region’s zones and woredas, and can manage zonal, woreda, and branch accounts inside it. A zonal admin manages woreda and branch accounts in that zone. A woreda admin manages branch officers in that woreda. Nobody can delete their own account.
+      </p>
 
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* User List Panel */}
@@ -1078,6 +1097,24 @@ export default function UserManagementPage() {
 
                   {/* Edit fields */}
                   <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">First name</Label>
+                        <Input value={editFirstName} onChange={e => setEditFirstName(e.target.value)} placeholder="Update first name" className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm font-bold" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Father name</Label>
+                        <Input value={editFatherName} onChange={e => setEditFatherName(e.target.value)} placeholder="Update father name" className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm font-bold" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Email</Label>
+                        <Input type="email" value={editEmail} onChange={e => setEditEmail(e.target.value)} className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm font-bold" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Phone</Label>
+                        <Input value={editPhone} onChange={e => setEditPhone(e.target.value)} className="h-10 rounded-xl bg-gray-50 border-gray-200 text-sm font-bold" />
+                      </div>
+                    </div>
                     <div className="space-y-1.5">
                       <Label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Role Authority</Label>
                       <select

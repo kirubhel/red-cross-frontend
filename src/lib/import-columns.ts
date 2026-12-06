@@ -112,6 +112,46 @@ export function memberImportConfig(
   };
 }
 
+const CORPORATE_TYPES = ["CORP_REGULAR", "CORP_HIGH", "CORP_SPECIAL"];
+
+/** Excel file for previously recorded corporate, school-club, and organization members. */
+export function corporateMemberImportConfig(
+  regions: RegionOption[],
+  lockedRegion?: RegionOption | null,
+  lockedArea?: { zone?: string; woreda?: string } | null
+): ImportConfig {
+  const base = memberImportConfig(regions, lockedRegion, lockedArea);
+  const columns = base.columns.map((column) =>
+    column.key === "membershipType"
+      ? {
+          ...column,
+          options: CORPORATE_TYPES,
+          example: "CORP_REGULAR",
+          help: "CORP_REGULAR, CORP_HIGH, or CORP_SPECIAL.",
+        }
+      : column
+  );
+  columns.push({
+    key: "organizationName",
+    label: "Organization Name",
+    required: true,
+    kind: "text",
+    width: 32,
+    help: "Registered organization, school club, or youth club name.",
+    example: "Commercial Bank of Ethiopia",
+  });
+  return {
+    ...base,
+    sheetName: "Corporate members",
+    title: "Ethiopian Red Cross: Corporate member import",
+    columns,
+    notes: [
+      ...(base.notes || []),
+      "Use this file for organizations and clubs whose members were recorded before this system.",
+    ],
+  };
+}
+
 const OCCUPATIONS = ["Farmer", "Business Person", "Civil Servant", "House Wife", "Military", "NGO", "Self Employed", "Student", "Police", "Diplomat", "Others"];
 const ORG_TYPES = ["Government", "Ngo", "Private", "Association"];
 const EDUCATION = ["Below Primary School", "Primary School Completed", "High School Completed", "Degree", "Masters", "PHD"];

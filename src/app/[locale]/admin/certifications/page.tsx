@@ -27,6 +27,7 @@ const ID_INSIDE: FieldDef[] = [
   { key: "kebele", label: "Kebele", x: 29.1, y: 48.9, size: 46 },
   { key: "houseNo", label: "House no.", x: 43.3, y: 48.9, size: 46 },
   { key: "issueDate", label: "Issue date", x: 21.8, y: 59.2, size: 52 },
+  { key: "registrationDate", label: "Registration date", x: 52, y: 59.2, size: 46 },
 ];
 
 const TEMPLATES: Template[] = [
@@ -65,6 +66,7 @@ const TEMPLATES: Template[] = [
       { key: "kebele", label: "Kebele", x: 29.1, y: 48.5, size: 46 },
       { key: "houseNo", label: "House no.", x: 43.3, y: 48.5, size: 46 },
       { key: "issueDate", label: "Issue date", x: 21.8, y: 58.8, size: 52 },
+      { key: "registrationDate", label: "Registration date", x: 52, y: 58.8, size: 46 },
     ],
   },
   {
@@ -83,6 +85,7 @@ const TEMPLATES: Template[] = [
       { key: "kebele", label: "Kebele", x: 34.3, y: 47.5, size: 46 },
       { key: "houseNo", label: "House no.", x: 46.2, y: 47.5, size: 46 },
       { key: "issueDate", label: "Issue date", x: 27.4, y: 53.5, size: 56 },
+      { key: "registrationDate", label: "Registration date", x: 55, y: 53.5, size: 46 },
     ],
   },
   {

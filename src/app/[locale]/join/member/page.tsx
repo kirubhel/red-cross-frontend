@@ -103,6 +103,24 @@ function MemberRegistrationContent() {
     tierType: "INDIVIDUAL", // Default
     registrationDate: new Date().toISOString().split("T")[0],
   });
+  const groupKind = searchParams.get("group");
+  const groupTitle =
+    groupKind === "school-club" ? "School club registration"
+    : groupKind === "youth-club" ? "Youth club registration"
+    : groupKind === "organization" ? "Organization registration"
+    : "";
+
+  useEffect(() => {
+    if (groupKind !== "school-club" && groupKind !== "youth-club" && groupKind !== "organization") return;
+    setFormData((prev) => ({
+      ...prev,
+      tierType: "CORPORATE",
+      organizationType:
+        groupKind === "school-club" ? "SCHOOL_CLUB"
+        : groupKind === "youth-club" ? "YOUTH_CLUB"
+        : prev.organizationType || "CORPORATE",
+    }));
+  }, [groupKind]);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showMoreDetails, setShowMoreDetails] = useState(false);
@@ -873,7 +891,7 @@ function MemberRegistrationContent() {
     <>
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Organization / Company Name <span className="text-[#ED1C24] text-xs">*</span>
+          {formData.organizationType === "SCHOOL_CLUB" ? "School name" : formData.organizationType === "YOUTH_CLUB" ? "Youth club name" : "Organization / Company Name"} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <Input 
           id="organizationName" 
@@ -902,6 +920,8 @@ function MemberRegistrationContent() {
           <option value="GOVERNMENT">Government / Public Agency</option>
           <option value="HEALTHCARE">Healthcare &amp; Medical Institution</option>
           <option value="EDUCATIONAL">Educational Institution / University</option>
+          <option value="SCHOOL_CLUB">School club</option>
+          <option value="YOUTH_CLUB">Youth club</option>
           <option value="FINANCIAL">Financial Institution / Banking</option>
           <option value="OTHER">Other Enterprise</option>
         </select>
@@ -1272,12 +1292,13 @@ function MemberRegistrationContent() {
                         <motion.div key="step1" {...stepVariants}>
                             <div className="space-y-0.5 mb-5">
                                 <h2 className="text-2xl font-black text-black tracking-tighter">
-                                  {formData.tierType === "CORPORATE" ? "Corporate Member Registration" : "Individual Member Registration"}
+                                  {groupTitle || (formData.tierType === "CORPORATE" ? "Corporate Member Registration" : "Individual Member Registration")}
                                 </h2>
                                 <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">Step 1 of 2 · Registration Details</p>
                             </div>
 
-                            {/* Category Selection Tabs: Individual vs Corporate */}
+                            {/* Category Selection Tabs: Individual vs Corporate. Group links open one form. */}
+                            {!groupTitle && (
                             <div className="flex bg-gray-100/90 p-1 rounded-2xl gap-1 mb-6 border border-gray-200/60">
                                 <button
                                     type="button"
@@ -1306,6 +1327,7 @@ function MemberRegistrationContent() {
                                     <span>Corporate Member</span>
                                 </button>
                             </div>
+                            )}
 
                             {/* Register on behalf of someone else */}
                             <div className="mb-6 rounded-2xl border border-gray-200/80 bg-gray-50/70 p-4 space-y-3">

@@ -36,6 +36,33 @@ import api from "@/lib/api";
 import { toast } from "sonner";
 import { getUserScope } from "@/lib/auth-scope";
 import { PageHeader } from "@/components/admin/page-ui";
+import { ETHIOPIA_LOCATION_DATA, REGIONS, ZONE_WOREDA_DATA } from "@/lib/constants";
+
+interface WoredaRow {
+  id: string;
+  name: string;
+  zoneName: string;
+  regionId: number;
+}
+
+function directoryWoredas(apiZones: { id: string; region_id: number; name: string }[], apiWoredas: { id: string; zone_id: string; name: string }[]): WoredaRow[] {
+  if (apiWoredas.length > 0 && apiZones.length > 0) {
+    const zoneById = new Map(apiZones.map((zone) => [zone.id, zone]));
+    return apiWoredas.map((woreda) => {
+      const zone = zoneById.get(woreda.zone_id);
+      return { id: woreda.id, name: woreda.name, zoneName: zone?.name || woreda.zone_id, regionId: zone?.region_id || 0 };
+    });
+  }
+  const rows: WoredaRow[] = [];
+  for (const region of REGIONS) {
+    for (const zone of ETHIOPIA_LOCATION_DATA[region.value]?.zones || []) {
+      for (const woreda of ZONE_WOREDA_DATA[zone.id] || []) {
+        rows.push({ id: woreda.id, name: woreda.name, zoneName: zone.name, regionId: region.id });
+      }
+    }
+  }
+  return rows;
+}
 
 interface Branch {
   id: string;
@@ -105,9 +132,15 @@ export default function BranchManagementPage() {
   const [selectedType, setSelectedType] = useState<string>("ALL");
   const [viewMode, setViewMode] = useState<"GRID" | "TABLE">("GRID");
   const [selectedBranch, setSelectedBranch] = useState<Branch | null>(null);
+  const [woredaRows, setWoredaRows] = useState<WoredaRow[]>([]);
 
   useEffect(() => {
     fetchBranches();
+    Promise.allSettled([api.get("/location/zones"), api.get("/location/woredas")]).then(([zonesRes, woredasRes]) => {
+      const zones = zonesRes.status === "fulfilled" ? zonesRes.value.data?.zones || [] : [];
+      const woredas = woredasRes.status === "fulfilled" ? woredasRes.value.data?.woredas || [] : [];
+      setWoredaRows(directoryWoredas(zones, woredas));
+    });
   }, []);
 
   const fetchBranches = async () => {
@@ -181,6 +214,23 @@ export default function BranchManagementPage() {
     const special = branches.filter((b) => b.branch_type === "SPECIAL_WOREDA").length;
     return { total, regional, zonal, coordination, special };
   }, [branches]);
+
+  const zonalBranches = useMemo(
+    () => filteredBranches.filter((branch) => branch.branch_type === "ZONAL_BRANCH"),
+    [filteredBranches]
+  );
+
+  const visibleWoredas = useMemo(() => {
+    const scope = getUserScope();
+    const regionLimit = !scope.isSuperAdmin && scope.regionNumber > 0 ? scope.regionNumber : 0;
+    const term = search.trim().toLowerCase();
+    return woredaRows.filter((woreda) => {
+      if (regionLimit && woreda.regionId !== regionLimit) return false;
+      if (selectedRegion !== "ALL" && String(woreda.regionId) !== selectedRegion) return false;
+      if (!term) return true;
+      return woreda.name.toLowerCase().includes(term) || woreda.zoneName.toLowerCase().includes(term);
+    });
+  }, [woredaRows, selectedRegion, search]);
 
   const handleExport = () => {
     if (branches.length === 0) {
@@ -402,6 +452,39 @@ export default function BranchManagementPage() {
             </button>
           )}
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="bg-white rounded-2xl border border-gray-100 p-4" aria-labelledby="zonal-branch-list">
+          <h2 id="zonal-branch-list" className="text-sm font-black text-black">Zonal branches</h2>
+          <p className="text-xs text-gray-500 mt-1 mb-3">{zonalBranches.length} in the current filter</p>
+          <ul className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+            {zonalBranches.length === 0 ? (
+              <li className="py-6 text-xs text-gray-500">No zonal branches match this filter.</li>
+            ) : zonalBranches.map((branch) => (
+              <li key={branch.id}>
+                <button type="button" onClick={() => setSelectedBranch(branch)} className="w-full text-left py-2.5 hover:text-[#ED1C24]">
+                  <span className="block text-sm font-bold text-black">{branch.name}</span>
+                  <span className="block text-[11px] text-gray-500">{REGION_MAP[branch.region_id] || "Region"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="bg-white rounded-2xl border border-gray-100 p-4" aria-labelledby="woreda-list">
+          <h2 id="woreda-list" className="text-sm font-black text-black">Woredas</h2>
+          <p className="text-xs text-gray-500 mt-1 mb-3">{visibleWoredas.length} next to the zonal list. Choose a region to narrow it.</p>
+          <ul className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+            {visibleWoredas.length === 0 ? (
+              <li className="py-6 text-xs text-gray-500">No woredas match this filter.</li>
+            ) : visibleWoredas.map((woreda) => (
+              <li key={woreda.id} className="py-2.5">
+                <span className="block text-sm font-bold text-black">{woreda.name}</span>
+                <span className="block text-[11px] text-gray-500">{woreda.zoneName} · {REGION_MAP[woreda.regionId] || "Region"}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       {/* Main Content Area */}

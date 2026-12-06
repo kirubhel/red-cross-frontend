@@ -53,6 +53,45 @@ const ENGAGEMENT_AREAS = [
 
 import Header from "@/components/layout/Header";
 
+const PROFESSIONS = [
+  "Farmer", "Business Person", "Civil Servant", "House Wife", "Military",
+  "NGO", "Self Employed", "Student", "Police", "Diplomat", "Others",
+];
+
+const VOLUNTEER_TYPES = ["General", "Youth", "Professional", "Leadership", "School club", "Youth club", "Other"];
+
+/** Saved form configs predate the profession and volunteer-type dropdowns. Add them at registration. */
+function withVolunteerProfileFields(fields: any[]) {
+  const next = fields.map((field) => {
+    if (field.id === "grandfatherName") return { ...field, required: false };
+    if (field.id === "occupation" || field.id === "profession") {
+      return {
+        ...field,
+        id: field.id || "occupation",
+        label: "Profession",
+        type: "select",
+        placeholder: "Select profession",
+        options: field.options?.length ? field.options : PROFESSIONS.map((value) => ({ label: value, value })),
+      };
+    }
+    return field;
+  });
+  if (!next.some((field) => field.id === "volunteerType")) {
+    const at = next.findIndex((field) => field.id === "occupation" || field.id === "profession");
+    const volunteerType = {
+      id: "volunteerType",
+      label: "Volunteer type",
+      type: "select",
+      required: true,
+      placeholder: "Select volunteer type",
+      options: VOLUNTEER_TYPES.map((value) => ({ label: value, value })),
+    };
+    if (at >= 0) next.splice(at + 1, 0, volunteerType);
+    else next.push(volunteerType);
+  }
+  return next;
+}
+
 export default function VolunteerJoinPage() {
   const router = useRouter();
   const [step, setStep] = useState(1); // 1: Personal, 2: Engagement/Skills, 3: Success
@@ -119,7 +158,7 @@ export default function VolunteerJoinPage() {
         
         const fields = JSON.parse(configRes.data.fields_json);
         // Grandfather name is optional everywhere, whatever an older saved config says.
-        setFormConfig(fields.map((f: any) => (f.id === "grandfatherName" ? { ...f, required: false } : f)));
+        setFormConfig(withVolunteerProfileFields(fields));
         setMembershipPlans(plansRes.data);
         
         const initialData: any = { ...formData };
@@ -361,6 +400,8 @@ export default function VolunteerJoinPage() {
             const regDate = formData.registrationDate || new Date().toISOString().split("T")[0];
             metadataObj.registration_date = regDate;
             metadataObj.date_of_birth = extractedDOB;
+            if (formData.volunteerType) metadataObj.volunteer_type = formData.volunteerType;
+            if (formData.occupation) metadataObj.profession = formData.occupation;
             if (formData.registerOnBehalf && formData.payerPhone) {
                 metadataObj.on_behalf = true;
                 metadataObj.registered_by_phone = buildFullPhoneNumber(formData.payerCountry || "ET", formData.payerPhone);

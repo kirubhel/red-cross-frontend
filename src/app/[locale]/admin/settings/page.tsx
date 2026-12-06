@@ -11,6 +11,7 @@ import { Settings, Save, Check, RefreshCw, Hash, ShieldAlert, MapPin, Map, Globe
 import { QRCodeSVG } from "qrcode.react";
 import api from "@/lib/api";
 import { SuperAdminGuard } from "@/components/admin/SuperAdminGuard";
+import { getUserScope } from "@/lib/auth-scope";
 import { FinancePasswordSettings } from "@/components/admin/FinancePasswordSettings";
 import { AddLocationDialog, type NewLocation } from "@/components/admin/AddLocationDialog";
 import { toast } from "sonner";
@@ -72,6 +73,8 @@ export default function SystemSettingsPage() {
   const [woredaRegionFilter, setWoredaRegionFilter] = useState<number | "all">("all");
   const [woredaZoneFilter, setWoredaZoneFilter] = useState<string | "all">("all");
   const [addDialog, setAddDialog] = useState<null | "zone" | "woreda">(null);
+  const [viewer, setViewer] = useState<"pending" | "super" | "regional" | "other">("pending");
+  const [scopeRegion, setScopeRegion] = useState(0);
   
   const [memberConfig, setMemberConfig] = useState<MemberIDConfig>({
     prefix: "ERCS-",
@@ -159,6 +162,9 @@ export default function SystemSettingsPage() {
   };
 
   useEffect(() => {
+    const scope = getUserScope();
+    setScopeRegion(scope.regionNumber);
+    setViewer(scope.isSuperAdmin ? "super" : scope.isRegionalAdmin ? "regional" : "other");
     fetchInitialData();
   }, []);
 
@@ -198,8 +204,16 @@ export default function SystemSettingsPage() {
         }
 
         if (settings.locations_hierarchy) {
-          setLocationHierarchy(JSON.parse(settings.locations_hierarchy));
+          const parsed = JSON.parse(settings.locations_hierarchy);
+          setLocationHierarchy(parsed);
+          if ((parsed.zones || []).length === 0) {
+            await loadDirectoryLocations();
+          }
+        } else {
+          await loadDirectoryLocations();
         }
+      } else {
+        await loadDirectoryLocations();
       }
 
       if (meRes.status === "fulfilled" && meRes.value.data) {
@@ -216,6 +230,21 @@ export default function SystemSettingsPage() {
       console.error("Failed to fetch settings:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadDirectoryLocations = async () => {
+    try {
+      const [zonesRes, woredasRes] = await Promise.all([
+        api.get("/location/zones"),
+        api.get("/location/woredas"),
+      ]);
+      setLocationHierarchy({
+        zones: zonesRes.data?.zones || [],
+        woredas: woredasRes.data?.woredas || [],
+      });
+    } catch (err) {
+      console.error("Failed to load zone and woreda lists", err);
     }
   };
 
@@ -405,15 +434,49 @@ export default function SystemSettingsPage() {
     toast.success(`Woreda "${v.name}" added.`);
   };
 
-  if (loading) {
+  if (loading || viewer === "pending") {
     return (
-      <SuperAdminGuard>
-        <div className="h-96 flex items-center justify-center">
-          <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
-            <Settings className="h-10 w-10 text-gray-200" />
-          </motion.div>
+      <div className="h-96 flex items-center justify-center">
+        <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }}>
+          <Settings className="h-10 w-10 text-gray-200" />
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (viewer === "regional") {
+    const zones = locationHierarchy.zones.filter((zone) => !scopeRegion || zone.region_id === scopeRegion);
+    const zoneIds = new Set(zones.map((zone) => zone.id));
+    const woredas = locationHierarchy.woredas.filter((woreda) => zoneIds.has(woreda.zone_id));
+    const zoneName = (id: string) => zones.find((zone) => zone.id === id)?.name || id;
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Zones and woredas"
+          description="Zonal branches and woredas for your region. A super admin maintains the list."
+        />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <section className="bg-white rounded-2xl border border-gray-100 p-4" aria-labelledby="regional-zones">
+            <h2 id="regional-zones" className="text-sm font-black">Zonal branches</h2>
+            <ul className="mt-3 max-h-96 overflow-y-auto divide-y divide-gray-100">
+              {zones.length === 0 ? <li className="py-4 text-xs text-gray-500">No zones are recorded for this region.</li> : zones.map((zone) => (
+                <li key={zone.id} className="py-2 text-sm font-bold">{zone.name}</li>
+              ))}
+            </ul>
+          </section>
+          <section className="bg-white rounded-2xl border border-gray-100 p-4" aria-labelledby="regional-woredas">
+            <h2 id="regional-woredas" className="text-sm font-black">Woredas</h2>
+            <ul className="mt-3 max-h-96 overflow-y-auto divide-y divide-gray-100">
+              {woredas.length === 0 ? <li className="py-4 text-xs text-gray-500">No woredas are recorded for this region.</li> : woredas.map((woreda) => (
+                <li key={woreda.id} className="py-2">
+                  <span className="block text-sm font-bold">{woreda.name}</span>
+                  <span className="block text-[11px] text-gray-500">{zoneName(woreda.zone_id)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
-      </SuperAdminGuard>
+      </div>
     );
   }
 

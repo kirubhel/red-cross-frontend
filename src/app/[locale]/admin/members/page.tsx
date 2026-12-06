@@ -20,7 +20,7 @@ import { AddMemberModal } from "@/components/admin/AddMemberModal";
 import { ImportReviewDialog } from "@/components/admin/ImportReviewDialog";
 import { useImportFlow } from "@/components/admin/useImportFlow";
 import { buildTemplateWorkbook, downloadWorkbook } from "@/lib/excel-import";
-import { memberImportConfig } from "@/lib/import-columns";
+import { memberImportConfig, corporateMemberImportConfig } from "@/lib/import-columns";
 import { getUserScope, type UserScope } from "@/lib/auth-scope";
 import { DateFilterControls } from "@/components/admin/DateFilterControls";
 import { dateBounds, validLocalDate, type DatePreset } from "@/lib/date-filters";
@@ -579,7 +579,9 @@ export default function MembersPage() {
         gender: clean.gender || "",
         region: Number(clean.region) || lockedId,
         membership_type: clean.membershipType,
-        metadata: "{}",
+        metadata: JSON.stringify({
+          ...(clean.organizationName ? { organization_name: clean.organizationName } : {}),
+        }),
       }));
       const res = await api.post("/person/bulk", people);
       return (res.data as { success: boolean; error?: string }[]).map((r) => (r.success ? null : r.error || "Could not save this row."));
@@ -595,6 +597,29 @@ export default function MembersPage() {
     } catch (err) {
       console.error("Template generation failed:", err);
       toast.error("Failed to generate Excel template.");
+    }
+  };
+
+  const downloadCorporateTemplate = async () => {
+    try {
+      const lockedId = isRegionLocked && userScope ? Number(userScope.regionNumber || userScope.regionId) : 0;
+      const locked = lockedId
+        ? { id: lockedId, name: importRegions.find((r) => r.id === lockedId)?.name || userScope?.regionName || `Region ${lockedId}` }
+        : null;
+      const zoneLimited = userScope && (userScope.isZonalAdmin || userScope.isBranchOfficer) && userScope.zoneId;
+      const woredaLimited = userScope && userScope.isWoredaAdmin && userScope.woredaId;
+      const area = locked
+        ? {
+            zone: zoneLimited ? getZoneName(userScope!.zoneId, userScope!.regionId) : undefined,
+            woreda: woredaLimited ? getWoredaName(userScope!.woredaId, userScope!.zoneId) : undefined,
+          }
+        : null;
+      const wb = await buildTemplateWorkbook(corporateMemberImportConfig(importRegions, locked, area));
+      await downloadWorkbook(wb, "ercs_corporate_member_import_template.xlsx");
+      toast.success("Corporate template downloaded. Open the Instructions sheet first.");
+    } catch (err) {
+      console.error("Corporate template generation failed:", err);
+      toast.error("Failed to generate the corporate Excel template.");
     }
   };
 
@@ -641,6 +666,13 @@ export default function MembersPage() {
                 className="rounded-xl h-10 px-4 font-bold border-gray-200 flex items-center gap-2 text-xs"
             >
                 <Download className="h-4 w-4" /> Template
+            </Button>
+            <Button
+                onClick={downloadCorporateTemplate}
+                variant="outline"
+                className="rounded-xl h-10 px-4 font-bold border-gray-200 flex items-center gap-2 text-xs"
+            >
+                <Download className="h-4 w-4" /> Corporate template
             </Button>
             <Button 
                 onClick={exportToExcel}

@@ -200,7 +200,7 @@ export default function ReportsAndAnalyticsPage() {
     }
   };
 
-  const handleDownloadMembersReport = async (format: "xlsx" | "csv" = "xlsx") => {
+  const handleDownloadMembersReport = async (format: "xlsx" | "csv" = "xlsx", label?: string) => {
     setDownloadingType(`members-${format}`);
     try {
       toast.loading("Compiling filtered members list...", { id: "report-action" });
@@ -223,7 +223,7 @@ export default function ReportsAndAnalyticsPage() {
         return;
       }
       await exportMembersReport(people, format);
-      toast.success(`Exported ${people.length} filtered members successfully.`, { id: "report-action" });
+      toast.success(label ? `${label}: ${people.length} records.` : `Exported ${people.length} filtered members successfully.`, { id: "report-action" });
     } catch (err) {
       console.error("Members report download failed:", err);
       toast.error("Failed to generate members report.", { id: "report-action" });
@@ -259,6 +259,21 @@ export default function ReportsAndAnalyticsPage() {
       setDownloadingType(null);
       setIsExportMenuOpen(false);
     }
+  };
+
+  const handleDownloadBranchReport = async (level: "regional" | "zonal") => {
+    if (level === "regional" && !regionFilter) {
+      toast.error("Select a region in the filters. A regional branch report covers one region.");
+      setShowFilters(true);
+      return;
+    }
+    if (level === "zonal" && !zoneFilter) {
+      toast.error("Select a zone in the filters. A zonal branch report covers one zone.");
+      setShowFilters(true);
+      return;
+    }
+    const place = level === "zonal" ? zoneFilter : currentRegionName;
+    await handleDownloadMembersReport("xlsx", `${level === "zonal" ? "Zonal" : "Regional"} branch report (${place})`);
   };
 
   return (
@@ -705,6 +720,28 @@ export default function ReportsAndAnalyticsPage() {
                 CSV
               </Button>
             </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-2.5">
+          <div className="rounded-lg border border-gray-100 bg-gray-50/70 p-3">
+            <h4 className="font-bold text-xs text-gray-900">Regional branch report</h4>
+            <p className="text-[10px] text-gray-500 mt-0.5">Members for the region selected in the filters.</p>
+            <Button
+              onClick={() => handleDownloadBranchReport("regional")}
+              className="mt-2 h-7 rounded-md bg-black text-[11px] font-bold text-white hover:bg-[#ED1C24]"
+            >
+              <Download className="h-3 w-3 mr-1" /> Download
+            </Button>
+          </div>
+          <div className="rounded-lg border border-gray-100 bg-gray-50/70 p-3">
+            <h4 className="font-bold text-xs text-gray-900">Zonal branch report</h4>
+            <p className="text-[10px] text-gray-500 mt-0.5">Members for the zone selected in the filters.</p>
+            <Button
+              onClick={() => handleDownloadBranchReport("zonal")}
+              className="mt-2 h-7 rounded-md bg-black text-[11px] font-bold text-white hover:bg-[#ED1C24]"
+            >
+              <Download className="h-3 w-3 mr-1" /> Download
+            </Button>
           </div>
         </div>
       </div>

@@ -346,6 +346,15 @@ const DEFAULT_VOLUNTEER_FIELDS: FormField[] = [
     { label: "Diplomat", value: "Diplomat" },
     { label: "Others", value: "Others" }
   ]},
+  { id: "volunteerType", label: "Volunteer type", type: "select", required: true, unique: false, placeholder: "Select volunteer type", dataSource: "MANUAL", audience: "ALL", options: [
+    { label: "General", value: "General" },
+    { label: "Youth", value: "Youth" },
+    { label: "Professional", value: "Professional" },
+    { label: "Leadership", value: "Leadership" },
+    { label: "School club", value: "School club" },
+    { label: "Youth club", value: "Youth club" },
+    { label: "Other", value: "Other" }
+  ]},
   { id: "organizationName", label: "Organization Name", type: "text", required: false, unique: false, placeholder: "Enter Organization Name", audience: "CORPORATE" },
   { id: "organizationType", label: "Organization Type", type: "select", required: false, unique: false, placeholder: "Select Organization Type", dataSource: "MANUAL", audience: "CORPORATE", options: [
     { label: "Government", value: "Government" },

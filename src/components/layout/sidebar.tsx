@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, usePathname } from "@/i18n/routing";
 import Image from "next/image";
 import { 
@@ -16,6 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ClipboardList,
+  ListChecks,
   Newspaper,
   ShieldCheck,
   Building2,
@@ -23,11 +24,17 @@ import {
   Mail,
   Activity,
   Landmark,
-  HeartHandshake
+  HeartHandshake,
+  History,
+  MapPin,
+  type LucideIcon
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getUserScope } from "@/lib/auth-scope";
 
-const navigationSections = [
+type NavItem = { href: string; label: string; icon: LucideIcon; superOnly?: boolean };
+
+const navigationSections: { title: string; items: NavItem[] }[] = [
   {
     title: "Core Registry",
     items: [
@@ -35,6 +42,7 @@ const navigationSections = [
       { href: "/admin/members", label: "Members", icon: Users },
       { href: "/admin/volunteers", label: "Volunteers", icon: HandHeart },
       { href: "/admin/organizations", label: "Organizations", icon: Building2 },
+      { href: "/admin/branches", label: "Branches", icon: MapPin },
       { href: "/admin/volunteer-requests", label: "Volunteer Requests", icon: ClipboardList },
       { href: "/admin/certifications", label: "Certifications", icon: ShieldCheck },
     ]
@@ -56,6 +64,8 @@ const navigationSections = [
     title: "Administration",
     items: [
       { href: "/admin/user-management", label: "User Management", icon: ShieldCheck },
+      { href: "/admin/workshop-review", label: "Workshop review", icon: ListChecks },
+      { href: "/admin/audit", label: "Admin activity", icon: History, superOnly: true },
       { href: "/admin/active-sessions", label: "Active Sessions", icon: UserCheck },
       { href: "/admin/forms", label: "Form Configuration", icon: ClipboardList },
       { href: "/admin/membership-plans", label: "Membership Plans", icon: CreditCard },
@@ -69,6 +79,11 @@ const navigationSections = [
 export function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+
+  useEffect(() => {
+    setIsSuperAdmin(getUserScope().isSuperAdmin);
+  }, []);
 
   // Normalize pathname: strip any leading locale prefix if present and remove trailing slashes
   const cleanPath = (pathname || "")
@@ -135,7 +150,7 @@ export function Sidebar() {
             </h4>
             
             <div className="space-y-1">
-              {section.items.map((item) => {
+              {section.items.filter((item) => !item.superOnly || isSuperAdmin).map((item) => {
                 const isActive = item.href === "/admin" 
                   ? cleanPath === "/admin"
                   : cleanPath === item.href || cleanPath.startsWith(`${item.href}/`);
