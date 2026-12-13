@@ -109,8 +109,8 @@ export type RegistryQuery = {
 
 const PAGE_SIZE = 5000;
 
-function toParams(q: RegistryQuery, keys: (keyof RegistryQuery)[]): string {
-  const params = new URLSearchParams({ page: "1", page_size: String(PAGE_SIZE) });
+function toParams(q: RegistryQuery, keys: (keyof RegistryQuery)[], page: number): string {
+  const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
   const names: Record<keyof RegistryQuery, string> = {
     region: "region", zone: "zone", woreda: "woreda", branchId: "branch_id",
     status: "status", category: "category", type: "type", search: "search",
@@ -121,19 +121,41 @@ function toParams(q: RegistryQuery, keys: (keyof RegistryQuery)[]): string {
   return params.toString();
 }
 
-/** Loads members and volunteers matching the query. Throws only if both requests fail. */
-export async function loadRegistry(query: RegistryQuery = {}): Promise<RegistryLoad> {
-  const [people, volunteers] = await Promise.allSettled([
-    api.get(`/person?${toParams(query, ["region", "zone", "woreda", "branchId", "status", "category", "type", "search"])}&members_only=true`),
-    api.get(`/volunteers?${toParams(query, ["region", "status", "search"])}`),
-  ]);
-  if (people.status === "rejected" && volunteers.status === "rejected") throw people.reason;
+type Row = Record<string, string | undefined>;
 
-  type Row = Record<string, string | undefined>;
-  const peopleRows: Row[] = people.status === "fulfilled" ? people.value.data?.people || [] : [];
-  const volunteerRows: Row[] = volunteers.status === "fulfilled" ? volunteers.value.data?.volunteers || [] : [];
-  const memberTotal = people.status === "fulfilled" ? Number(people.value.data?.pagination?.total_items ?? peopleRows.length) : 0;
-  const volunteerTotal = volunteers.status === "fulfilled" ? Number(volunteers.value.data?.pagination?.total_items ?? volunteerRows.length) : 0;
+async function loadPages(path: string, query: RegistryQuery, keys: (keyof RegistryQuery)[], field: "people" | "volunteers", suffix = "") {
+  const rows: Row[] = [];
+  const seen = new Set<string>();
+  let total = 0;
+
+  for (let page = 1; page === 1 || rows.length < total; page++) {
+    const response = await api.get(`${path}?${toParams(query, keys, page)}${suffix}`);
+    const batch: Row[] = response.data?.[field] || [];
+    if (page === 1) total = Number(response.data?.pagination?.total_items ?? batch.length);
+    if (batch.length === 0) break;
+    for (const row of batch) {
+      if (row.id && seen.has(row.id)) continue;
+      if (row.id) seen.add(row.id);
+      rows.push(row);
+    }
+    // A page can overlap another when the registry changes during loading.
+    // Stop at the reported page count and leave the incomplete-data warning visible.
+    if (page >= Math.ceil(total / PAGE_SIZE)) break;
+  }
+
+  return { rows, total };
+}
+
+/** Loads every page of members and volunteers matching the query. */
+export async function loadRegistry(query: RegistryQuery = {}): Promise<RegistryLoad> {
+  const [people, volunteers] = await Promise.all([
+    loadPages("/person", query, ["region", "zone", "woreda", "branchId", "status", "category", "type", "search"], "people", "&members_only=true"),
+    loadPages("/volunteers", query, ["region", "status", "search"], "volunteers"),
+  ]);
+  const peopleRows = people.rows;
+  const volunteerRows = volunteers.rows;
+  const memberTotal = people.total;
+  const volunteerTotal = volunteers.total;
 
   const records: RegistryRecord[] = [
     ...peopleRows.map((p, i): RegistryRecord => ({
