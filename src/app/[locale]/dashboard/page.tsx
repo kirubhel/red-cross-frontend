@@ -65,6 +65,7 @@ export default function DashboardPage() {
 
   const [history, setHistory] = useState<any[]>([]);
   const [openRequests, setOpenRequests] = useState<any[]>([]);
+  const [appliedRequestIds, setAppliedRequestIds] = useState<string[]>([]);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [upgradePlans, setUpgradePlans] = useState<any[]>([]);
   const [upgradingPlan, setUpgradingPlan] = useState<string | null>(null);
@@ -160,13 +161,15 @@ export default function DashboardPage() {
         if (isVolunteerUser) {
            // Fetch Volunteer Specific Data
            try {
-             const [histRes, reqRes] = await Promise.all([
-                api.get("/volunteer/history"),
-                api.get("/volunteer/open-requests")
-             ]);
-             setHistory(histRes.data.assignments || []);
-             totalHours = histRes.data.total_hours || 0;
-             setOpenRequests(reqRes.data.requests || []);
+           const [histRes, reqRes, appRes] = await Promise.all([
+              api.get("/volunteer/history"),
+              api.get("/volunteer/open-requests"),
+              api.get("/volunteer/applications").catch(() => ({ data: { assignments: [] } }))
+           ]);
+           setHistory(histRes.data.assignments || []);
+           totalHours = histRes.data.total_hours || 0;
+           setOpenRequests(reqRes.data.requests || []);
+           setAppliedRequestIds((appRes.data.assignments || []).map((item: any) => item.request_id));
            } catch (e) {
              console.error("Failed to load volunteer data", e);
            }
@@ -1303,16 +1306,19 @@ export default function DashboardPage() {
                         </span>
                         <Button 
                           onClick={async () => {
+                             if (appliedRequestIds.includes(req.id)) return;
                              try {
                                await api.post("/volunteer/apply", { request_id: req.id });
+                               setAppliedRequestIds((current) => current.includes(req.id) ? current : [...current, req.id]);
                                toast.success("Applied to opportunity successfully!");
                              } catch (e) {
                                toast.error("Failed to apply");
                              }
                           }}
-                          className="h-8 px-4 bg-blue-600 hover:bg-black text-white rounded-xl text-[9px] font-black uppercase tracking-widest transition-all"
+                          disabled={appliedRequestIds.includes(req.id)}
+                          className="h-8 px-4 bg-blue-600 hover:bg-black text-white rounded-xl text-[9px] font-black uppercase tracking-widest transition-all disabled:bg-emerald-600"
                         >
-                          Apply
+                          {appliedRequestIds.includes(req.id) ? "Applied" : "Apply"}
                         </Button>
                      </div>
                   </div>

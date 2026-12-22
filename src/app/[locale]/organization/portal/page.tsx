@@ -63,7 +63,18 @@ type Assignment = {
   start_date?: string;
   end_date?: string;
   rated?: boolean;
+  vol_first_name?: string;
+  vol_father_name?: string;
+  volFirstName?: string;
+  volFatherName?: string;
 };
+
+function assignmentName(assignment: Assignment) {
+  const first = assignment.vol_first_name || assignment.volFirstName || "";
+  const father = assignment.vol_father_name || assignment.volFatherName || "";
+  const combined = `${first} ${father}`.trim();
+  return combined || assignment.volunteer_name || "Unknown Volunteer";
+}
 
 const ENGAGEMENT_AREAS = [
   "First Aid Service",
@@ -151,6 +162,7 @@ export default function OrganizationPortal() {
   const [paymentProofUrl, setPaymentProofUrl] = useState("");
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [applications, setApplications] = useState<Assignment[]>([]);
   const [loadingAssignments, setLoadingAssignments] = useState(false);
 
   // Volunteer Evaluation / Rating Modal State
@@ -431,16 +443,20 @@ export default function OrganizationPortal() {
 
   const handleViewDetails = async (req: VolunteerRequest) => {
     setSelectedRequest(req);
-    if (req.status === "APPROVED" || req.status === "MATCHED" || req.status === "COMPLETED") {
-      setLoadingAssignments(true);
-      try {
-        const res = await api.get(`/organizations/requests/assignments?request_id=${req.id}`);
-        setAssignments(res.data.assignments || []);
-      } catch (err) {
-        console.error("Failed to load assignments", err);
-      } finally {
-        setLoadingAssignments(false);
-      }
+    setLoadingAssignments(true);
+    try {
+      const [assignRes, appRes] = await Promise.all([
+        api.get(`/organizations/requests/assignments?request_id=${req.id}`).catch(() => ({ data: { assignments: [] } })),
+        api.get(`/organizations/requests/applications?request_id=${req.id}`).catch(() => ({ data: { assignments: [] } })),
+      ]);
+      setAssignments(assignRes.data.assignments || []);
+      setApplications(appRes.data.assignments || []);
+    } catch (err) {
+      console.error("Failed to load assignments", err);
+      setAssignments([]);
+      setApplications([]);
+    } finally {
+      setLoadingAssignments(false);
     }
   };
 
@@ -1413,6 +1429,30 @@ export default function OrganizationPortal() {
                   </div>
                 </div>
 
+                {/* Applied volunteers stay visible before payment matching creates assignments. */}
+                <div className="space-y-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Applied Volunteers</h3>
+                  {loadingAssignments ? (
+                    <div className="p-6 text-center text-slate-400 font-semibold text-xs animate-pulse">Loading...</div>
+                  ) : applications.length === 0 ? (
+                    <div className="bg-slate-50 p-6 rounded-2xl text-center border border-slate-100">
+                      <p className="text-slate-400 font-medium text-xs">No volunteers have applied to this request yet.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {applications.map(a => (
+                        <div key={a.id} className="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
+                          <div>
+                            <p className="font-bold text-slate-900 text-sm">{assignmentName(a)}</p>
+                            <p className="text-[10px] font-semibold text-slate-400">ID: {a.volunteer_id.substring(0,8)}</p>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{a.status}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {/* Volunteers/Assignments Section */}
                 <div className="space-y-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Assigned Volunteers</h3>
@@ -1420,14 +1460,14 @@ export default function OrganizationPortal() {
                     <div className="p-6 text-center text-slate-400 font-semibold text-xs animate-pulse">Loading...</div>
                   ) : assignments.length === 0 ? (
                     <div className="bg-slate-50 p-6 rounded-2xl text-center border border-slate-100">
-                      <p className="text-slate-400 font-medium text-xs">No volunteers assigned yet. {selectedRequest.status !== 'APPROVED' ? "Wait for approval." : "Wait for matching."}</p>
+                      <p className="text-slate-400 font-medium text-xs">No volunteers assigned yet. {selectedRequest.status !== 'APPROVED' ? "Wait for approval." : selectedRequest.payment_status !== "VERIFIED" ? "Wait for payment verification." : "Wait for matching."}</p>
                     </div>
                   ) : (
                     <div className="space-y-2.5">
                       {assignments.map(a => (
                         <div key={a.id} className="bg-white p-3.5 rounded-xl border border-slate-200 flex items-center justify-between">
                           <div>
-                            <p className="font-bold text-slate-900 text-sm">{a.volunteer_name || "Unknown Volunteer"}</p>
+                            <p className="font-bold text-slate-900 text-sm">{assignmentName(a)}</p>
                             <p className="text-[10px] font-semibold text-slate-400">ID: {a.volunteer_id.substring(0,8)}</p>
                           </div>
                           <div className="flex items-center gap-2">
@@ -1553,7 +1593,7 @@ export default function OrganizationPortal() {
               <div className="flex justify-between items-center mb-4">
                 <div>
                   <h2 className="text-xl font-black text-slate-900 tracking-tight">Evaluate <span className="text-[#ED1C24]">Volunteer Performance</span></h2>
-                  <p className="text-slate-500 font-medium text-xs mt-0.5">Rating for <strong className="text-slate-900">{evaluatingAssignment.volunteer_name}</strong></p>
+                  <p className="text-slate-500 font-medium text-xs mt-0.5">Rating for <strong className="text-slate-900">{assignmentName(evaluatingAssignment)}</strong></p>
                 </div>
                 <Button variant="ghost" onClick={() => setShowEvaluationModal(false)} className="h-8 w-8 rounded-full p-0 hover:bg-slate-100">
                   <Plus className="h-5 w-5 rotate-45 text-slate-400" />

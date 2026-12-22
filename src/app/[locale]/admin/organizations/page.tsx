@@ -235,7 +235,10 @@ export default function AdminOrganizationsPage() {
         gender: clean.gender || "",
         region: Number(clean.region) || 0,
         membership_type: clean.membershipType,
-        metadata: JSON.stringify({ organization_name: clean.organizationName || "" }),
+        metadata: JSON.stringify({
+          organization_name: clean.organizationName || "",
+          ...(clean.registrationDate ? { registration_date: clean.registrationDate } : {}),
+        }),
       }));
       const res = await api.post("/person/bulk", people);
       return (res.data as { success: boolean; error?: string }[]).map((row) => (row.success ? null : row.error || "Could not save this row."));
@@ -303,6 +306,7 @@ export default function AdminOrganizationsPage() {
   // Single Request Inspection Modal State
   const [inspectingReq, setInspectingReq] = useState<VolunteerRequest | null>(null);
   const [inspectingAssignments, setInspectingAssignments] = useState<Assignment[]>([]);
+  const [inspectingApplications, setInspectingApplications] = useState<Assignment[]>([]);
   const [inspectingLoading, setInspectingLoading] = useState(false);
 
   // Approval / Rejection Modal State
@@ -408,11 +412,16 @@ export default function AdminOrganizationsPage() {
     setInspectingReq(req);
     setInspectingLoading(true);
     try {
-      const res = await api.get(`/organizations/requests/assignments?request_id=${req.id}`);
-      setInspectingAssignments(res.data.assignments || []);
+      const [assignRes, appRes] = await Promise.all([
+        api.get(`/organizations/requests/assignments?request_id=${req.id}`),
+        api.get(`/organizations/requests/applications?request_id=${req.id}`).catch(() => ({ data: { assignments: [] } })),
+      ]);
+      setInspectingAssignments(assignRes.data.assignments || []);
+      setInspectingApplications(appRes.data.assignments || []);
     } catch (err) {
       console.error("Failed to load request assignments:", err);
       setInspectingAssignments([]);
+      setInspectingApplications([]);
     } finally {
       setInspectingLoading(false);
     }
@@ -1823,6 +1832,37 @@ export default function AdminOrganizationsPage() {
                   </div>
                 );
               })()}
+
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
+                  <Users className="h-4 w-4 text-[#ED1C24]" />
+                  Applied Volunteers ({inspectingApplications.length})
+                </h4>
+                {inspectingLoading ? (
+                  <div className="py-6 text-center">
+                    <div className="h-6 w-6 border-2 border-red-50 border-t-[#ED1C24] rounded-full animate-spin mx-auto mb-1" />
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Loading applicants...</p>
+                  </div>
+                ) : inspectingApplications.length === 0 ? (
+                  <div className="py-6 text-center bg-gray-50 rounded-xl border border-gray-100">
+                    <p className="text-xs font-bold text-gray-500">No volunteers have applied to this request yet.</p>
+                  </div>
+                ) : (
+                  <div className="grid gap-2">
+                    {inspectingApplications.map((a) => {
+                      const name = a.vol_first_name
+                        ? `${a.vol_first_name} ${a.vol_father_name || ""}`.trim()
+                        : (a.volFirstName ? `${a.volFirstName} ${a.volFatherName || ""}`.trim() : (a.volunteer_name || `Volunteer #${a.volunteer_id?.slice(0, 8) || "Applied"}`));
+                      return (
+                        <div key={a.id} className="p-3.5 bg-gray-50 rounded-xl border border-gray-100 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-extrabold text-gray-900">{name}</span>
+                          <span className="text-[10px] font-black uppercase tracking-wider text-gray-500">{a.status}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {/* Assigned Volunteers List */}
               <div className="space-y-3">

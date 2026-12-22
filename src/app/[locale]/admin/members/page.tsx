@@ -47,6 +47,7 @@ type Member = {
   zone_id?: string;
   woreda_id?: string;
   created_at?: string;
+  registration_date?: string;
   registration_source?: string;
   /** Method of the latest paid invoice (MANUAL, ARIFPAY); absent when nothing is paid yet. */
   payment_method?: string;
@@ -581,6 +582,7 @@ export default function MembersPage() {
         membership_type: clean.membershipType,
         metadata: JSON.stringify({
           ...(clean.organizationName ? { organization_name: clean.organizationName } : {}),
+          ...(clean.registrationDate ? { registration_date: clean.registrationDate } : {}),
         }),
       }));
       const res = await api.post("/person/bulk", people);
@@ -1080,8 +1082,8 @@ export default function MembersPage() {
                   </TableCell>
 
                   <TableCell className="whitespace-nowrap text-xs text-gray-500">
-                    {member.created_at && !Number.isNaN(Date.parse(member.created_at))
-                      ? new Date(member.created_at).toLocaleDateString("en-ET", { day: "numeric", month: "short", year: "numeric" })
+                    {(member.registration_date || member.created_at) && !Number.isNaN(Date.parse(member.registration_date || member.created_at || ""))
+                      ? new Date(member.registration_date || member.created_at || "").toLocaleDateString("en-ET", { day: "numeric", month: "short", year: "numeric" })
                       : "—"}
                   </TableCell>
 

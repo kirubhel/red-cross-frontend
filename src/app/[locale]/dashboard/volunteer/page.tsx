@@ -134,6 +134,7 @@ function parseActivitiesList(activitiesRaw: any): { name: string; count?: number
 export default function VolunteerPage() {
   const [activeRequests, setActiveRequests] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
+  const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
@@ -156,12 +157,14 @@ export default function VolunteerPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [reqRes, histRes] = await Promise.all([
+      const [reqRes, histRes, appRes] = await Promise.all([
         api.get("/volunteer/open-requests").catch(() => ({ data: { requests: [] } })),
         api.get("/volunteer/history").catch(() => ({ data: { assignments: [] } })),
+        api.get("/volunteer/applications").catch(() => ({ data: { assignments: [] } })),
       ]);
       setActiveRequests(reqRes.data.requests || []);
       setHistory(histRes.data.assignments || []);
+      setApplications(appRes.data.assignments || []);
     } catch (err) {
       console.error("Failed to fetch volunteer data:", err);
     } finally {
@@ -250,6 +253,7 @@ export default function VolunteerPage() {
   }, [activeRequests, searchQuery, selectedCategory]);
 
   const totalServiceHours = history.reduce((acc, curr) => acc + (curr.hours_worked || curr.hours || 0), 0);
+  const appliedRequestIds = new Set(applications.map((item) => item.request_id));
 
   if (loading) {
     return (
@@ -312,8 +316,8 @@ export default function VolunteerPage() {
             <CheckCircle2 className="h-6 w-6" />
           </div>
           <div>
-            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Assignments</p>
-            <p className="text-2xl font-black text-black">{history.length}</p>
+            <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Applications</p>
+            <p className="text-2xl font-black text-black">{applications.length}</p>
           </div>
         </div>
 
@@ -371,6 +375,7 @@ export default function VolunteerPage() {
                 const meta = parseRequestDetails(req);
                 const activitiesList = parseActivitiesList(req.activities);
                 const isApplying = applyingId === req.id;
+                const alreadyApplied = appliedRequestIds.has(req.id);
 
                 return (
                   <motion.div
@@ -402,12 +407,12 @@ export default function VolunteerPage() {
                       <Button 
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleApply(req);
+                          if (!alreadyApplied) handleApply(req);
                         }}
-                        disabled={isApplying}
-                        className="bg-black hover:bg-[#ED1C24] text-white px-5 h-10 rounded-xl font-black text-[10px] uppercase tracking-wider transition-all shrink-0 self-start shadow-md"
+                        disabled={isApplying || alreadyApplied}
+                        className="bg-black hover:bg-[#ED1C24] text-white px-5 h-10 rounded-xl font-black text-[10px] uppercase tracking-wider transition-all shrink-0 self-start shadow-md disabled:bg-emerald-600 disabled:hover:bg-emerald-600"
                       >
-                        {isApplying ? "Submitting..." : "Apply Now"}
+                        {alreadyApplied ? "Applied" : isApplying ? "Submitting..." : "Apply Now"}
                       </Button>
                     </div>
 
@@ -478,6 +483,34 @@ export default function VolunteerPage() {
 
         {/* Right Col: Recent Service & Lifetime Impact */}
         <div className="space-y-6">
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black tracking-tight text-black flex items-center gap-2">
+                <Users className="h-4 w-4 text-[#ED1C24]" />
+                Applied Volunteers List
+              </h2>
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{applications.length} applied</span>
+            </div>
+            <div className="space-y-3">
+              {applications.length > 0 ? (
+                applications.map((item) => (
+                  <div key={item.id} className="p-3 rounded-2xl bg-gray-50/70 border border-gray-100">
+                    <p className="text-xs font-black text-gray-900 truncate">
+                      {item.engagement || item.org_name || "Partner mission"}
+                    </p>
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-0.5">
+                      {item.org_name || "Partner Organization"} · {item.status || "PENDING"}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <div className="p-6 text-center text-gray-400 text-xs font-medium bg-gray-50 rounded-2xl">
+                  You have not applied to a partner mission yet.
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Recent Service History Card */}
           <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 space-y-5">
             <div className="flex items-center justify-between">
@@ -654,10 +687,10 @@ export default function VolunteerPage() {
                     </Button>
                     <Button
                       onClick={() => handleApply(selectedOpportunity)}
-                      disabled={isApplying}
-                      className="h-11 px-7 bg-[#ED1C24] hover:bg-black text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-red-500/20"
+                      disabled={isApplying || appliedRequestIds.has(selectedOpportunity.id)}
+                      className="h-11 px-7 bg-[#ED1C24] hover:bg-black text-white rounded-xl font-black text-xs uppercase tracking-wider shadow-lg shadow-red-500/20 disabled:bg-emerald-600"
                     >
-                      {isApplying ? "Submitting Application..." : "Submit Application"}
+                      {appliedRequestIds.has(selectedOpportunity.id) ? "Already Applied" : isApplying ? "Submitting Application..." : "Submit Application"}
                     </Button>
                   </div>
                 </div>

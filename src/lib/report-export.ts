@@ -49,6 +49,7 @@ export interface MemberRecord {
   membership_type?: string;
   status?: string;
   created_at?: string;
+  registration_date?: string;
 }
 
 export interface VolunteerRecord {
@@ -299,7 +300,7 @@ export async function exportMembersReport(
       m.woreda || m.woreda_id || "N/A",
       m.membership_type || "Regular",
       m.status || "Active",
-      m.created_at || ""
+      m.registration_date || m.created_at || ""
     ]);
     const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -368,7 +369,7 @@ export async function exportMembersReport(
       m.woreda || m.woreda_id || "N/A",
       m.membership_type || "Regular",
       (m.status || "ACTIVE").toUpperCase(),
-      m.created_at ? new Date(m.created_at).toLocaleDateString() : "N/A"
+      (m.registration_date || m.created_at) ? new Date(m.registration_date || m.created_at || "").toLocaleDateString() : "N/A"
     ]);
 
     row.height = 20;

@@ -94,6 +94,8 @@ export default function AdminVolunteerRequestsPage() {
   const [actionType, setActionType] = useState<"VIEW_DETAILS" | "APPROVE" | "EDIT_PAYMENT" | "VERIFY_PAYMENT" | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<number>(0);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [requestApplications, setRequestApplications] = useState<any[]>([]);
+  const [requestAssignments, setRequestAssignments] = useState<any[]>([]);
 
   useEffect(() => {
     fetchData();
@@ -107,6 +109,24 @@ export default function AdminVolunteerRequestsPage() {
     }
     return () => { document.body.style.overflow = 'unset'; };
   }, [selectedReq]);
+
+  useEffect(() => {
+    if (!selectedReq || actionType !== "VIEW_DETAILS") {
+      setRequestApplications([]);
+      setRequestAssignments([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      api.get(`/organizations/requests/applications?request_id=${selectedReq.id}`).catch(() => ({ data: { assignments: [] } })),
+      api.get(`/organizations/requests/assignments?request_id=${selectedReq.id}`).catch(() => ({ data: { assignments: [] } })),
+    ]).then(([appRes, assignRes]) => {
+      if (cancelled) return;
+      setRequestApplications(appRes.data.assignments || []);
+      setRequestAssignments(assignRes.data.assignments || []);
+    });
+    return () => { cancelled = true; };
+  }, [selectedReq, actionType]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -574,6 +594,38 @@ export default function AdminVolunteerRequestsPage() {
                   </a>
                 </div>
               )}
+
+              <div className="space-y-2">
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Applied Volunteers ({requestApplications.length})</h4>
+                {requestApplications.length === 0 ? (
+                  <p className="text-xs font-medium text-gray-500 bg-gray-50 p-3.5 rounded-xl border border-gray-100">No volunteers have applied to this request yet.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {requestApplications.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
+                        <span className="font-extrabold text-gray-900">{`${item.vol_first_name || ""} ${item.vol_father_name || ""}`.trim() || "Volunteer"}</span>
+                        <span className="font-bold uppercase tracking-wider text-gray-500">{item.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Assigned Volunteers ({requestAssignments.length})</h4>
+                {requestAssignments.length === 0 ? (
+                  <p className="text-xs font-medium text-gray-500 bg-gray-50 p-3.5 rounded-xl border border-gray-100">No volunteers assigned yet. Matching starts after payment is verified.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {requestAssignments.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs">
+                        <span className="font-extrabold text-gray-900">{`${item.vol_first_name || ""} ${item.vol_father_name || ""}`.trim() || "Volunteer"}</span>
+                        <span className="font-bold uppercase tracking-wider text-gray-500">{item.status}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               {/* Qualifications */}
               <div className="space-y-1.5">
