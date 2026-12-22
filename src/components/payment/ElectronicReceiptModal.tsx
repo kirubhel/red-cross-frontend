@@ -39,7 +39,9 @@ export function ElectronicReceiptModal({
     window.print();
   };
 
-  const verifyUrl = `https://member.redcrosseth.org/verify/receipt/${receipt.invoiceNumber || receipt.id}`;
+  // The payment reference is what the public receipt check looks up (the INV- number is display only).
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://member.redcrosseth.org";
+  const verifyUrl = `${origin}/verify/receipt/${encodeURIComponent(receipt.transactionRef || receipt.id)}`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm print:p-0 print:bg-white print:fixed print:inset-0 print:z-[9999]">

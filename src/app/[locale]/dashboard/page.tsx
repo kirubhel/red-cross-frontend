@@ -298,6 +298,9 @@ export default function DashboardPage() {
           fullName: fullName,
           memberId: userData?.ercs_id || (isPendingPayment ? "" : storedErcsId) || "NOT_ASSIGNED",
           isPendingPayment,
+          // A volunteer who has joined the member register has both sides on one login.
+          hasMembership: !!memData,
+          isVolunteerLogin: isVolunteerUser,
           status: status,
           isApproved: isApproved,
           membershipType: membershipType,
@@ -485,6 +488,39 @@ export default function DashboardPage() {
     { label: "Direct Impact", value: `${user?.donations || "0 ETB"}`, desc: "Total Financial Contribution", icon: CreditCard, color: "text-green-500", bg: "bg-green-50" },
   ];
 
+  const [joining, setJoining] = useState(false);
+
+  // A volunteer becomes a member with the details already on file: nothing is typed again.
+  const handleBecomeMember = async () => {
+    setJoining(true);
+    try {
+      const res = await api.post("/membership/join", {});
+      if (res.data?.payment_required) {
+        const pay = await api.post("/payment/initiate", {
+          provider: "ARIFPAY",
+          purpose: "MEMBERSHIP",
+          person_id: res.data.person_id,
+        });
+        if (pay.data?.payment_url) {
+          window.location.href = pay.data.payment_url;
+          return;
+        }
+        toast.error("Your membership was created. Use Pay now to finish the payment.");
+      } else {
+        toast.success("You are now a member.");
+      }
+      setUser((u: any) => ({ ...u, role: "MEMBER" }));
+      window.location.reload();
+    } catch (err: any) {
+      const data = err?.response?.data;
+      toast.error((typeof data === "string" ? data : data?.message) || "Could not start your membership. Please try again.");
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const switchView = (next: "MEMBER" | "VOLUNTEER") => setUser((u: any) => ({ ...u, role: next }));
+
   const handleRenewMembership = async () => {
     if (!user?.id) return;
     const toastId = toast.loading("Starting membership renewal payment...");
@@ -622,6 +658,27 @@ export default function DashboardPage() {
                {uploading ? "Uploading..." : "Upload Photo Now"}
             </Button>
           </motion.div>
+        )}
+
+        {!user?.isPendingPayment && (
+          <div className="flex flex-wrap items-center gap-3">
+            {(user?.renewalAmount || !user?.isLifetimePlan) && (
+              <button
+                onClick={() => handleRenewMembership()}
+                className="bg-[#ED1C24] text-white px-5 py-3 rounded-2xl font-black text-sm shadow-xl shadow-red-500/20 hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Award className="h-4 w-4" /> Renew Membership{user?.renewalAmount ? ` (${user.renewalAmount} ETB)` : ""}
+              </button>
+            )}
+            {!String(user?.membershipType || "").toUpperCase().includes("LIFETIME") && (
+              <button
+                onClick={openUpgradeModal}
+                className="bg-black text-white px-5 py-3 rounded-2xl font-black text-sm shadow-lg hover:bg-gray-900 hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
+              >
+                <Zap className="h-4 w-4 text-amber-400" /> Upgrade Plan
+              </button>
+            )}
+          </div>
         )}
 
         {/* Top Row: Compact Info Cards */}
@@ -913,6 +970,55 @@ export default function DashboardPage() {
            </button>
         </div>
       </div>
+      {showUpgradeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-[32px] max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-5 border border-gray-100">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h3 className="text-2xl font-black text-black tracking-tight">Upgrade Membership</h3>
+                <p className="text-xs font-medium text-gray-500 mt-1">
+                  Upgrade your current <span className="font-bold text-black">{user?.membershipType}</span> plan to a Lifetime tier.
+                </p>
+              </div>
+              <button
+                onClick={() => setShowUpgradeModal(false)}
+                className="text-xs font-black uppercase tracking-widest text-gray-400 hover:text-black px-2 py-1"
+              >
+                Close
+              </button>
+            </div>
+            <div className="space-y-3">
+              {upgradePlans.length === 0 ? (
+                <p className="text-sm text-gray-500 py-4 text-center">Loading lifetime plans...</p>
+              ) : (
+                upgradePlans.map((plan: any) => (
+                  <div
+                    key={plan.short_code}
+                    className="p-4 rounded-2xl border border-gray-200 hover:border-[#ED1C24] transition-all flex items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="font-black text-black text-base">{plan.name}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">{plan.description}</p>
+                      {Number(plan.renewal_amount) > 0 && (
+                        <p className="text-[11px] font-bold text-amber-700 mt-1">
+                          Includes {plan.renewal_amount} {plan.currency || "ETB"}/year renewal
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      onClick={() => handleUpgradePlan(plan)}
+                      disabled={upgradingPlan !== null}
+                      className="bg-[#ED1C24] hover:bg-black text-white rounded-xl px-4 h-10 font-black text-xs shrink-0"
+                    >
+                      {upgradingPlan === plan.short_code ? "Starting..." : `${plan.amount} ${plan.currency || "ETB"}`}
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -978,7 +1084,7 @@ export default function DashboardPage() {
               <span className="absolute top-3 right-3 h-2 w-2 bg-[#ED1C24] rounded-full border-2 border-white" />
             </button>
           </div>
-          {(!user?.isLifetimePlan || isVolunteer) && (
+          {(isVolunteer || (!user?.isLifetimePlan && !user?.isPendingPayment)) && (
           <button 
             onClick={() => isVolunteer ? router.push("/dashboard/events") : handleRenewMembership()}
             className="bg-[#ED1C24] text-white px-6 py-3 rounded-2xl font-black text-sm shadow-xl shadow-red-500/20 hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer"
@@ -1008,6 +1114,49 @@ export default function DashboardPage() {
           )}
         </div>
       </header>
+
+      {user?.isVolunteerLogin && user?.hasMembership && (
+        <div role="tablist" aria-label="Dashboard view" className="inline-flex p-1 bg-white border border-gray-100 rounded-2xl shadow-sm self-start">
+          {(["VOLUNTEER", "MEMBER"] as const).map((v) => (
+            <button
+              key={v}
+              role="tab"
+              aria-selected={user?.role === v}
+              onClick={() => switchView(v)}
+              className={cn(
+                "px-5 h-10 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer",
+                user?.role === v ? "bg-[#ED1C24] text-white" : "text-gray-500 hover:text-black"
+              )}
+            >
+              {v === "VOLUNTEER" ? "Volunteer" : "Member"}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {user?.isVolunteerLogin && !user?.hasMembership && (
+        <div className="bg-white border border-gray-100 rounded-[28px] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start md:items-center gap-3">
+            <div className="h-10 w-10 bg-red-50 rounded-xl flex items-center justify-center text-[#ED1C24] shrink-0">
+              <Award className="h-5 w-5" />
+            </div>
+            <div>
+              <h4 className="text-sm font-black uppercase tracking-tight">Become an ERCS member too</h4>
+              <p className="text-xs font-semibold text-gray-500">
+                Your details are already on file, so there is nothing to fill in. You keep your volunteer profile and use the same sign-in for both.
+              </p>
+            </div>
+          </div>
+          <Button
+            onClick={handleBecomeMember}
+            disabled={joining}
+            aria-busy={joining}
+            className="w-full md:w-auto bg-[#ED1C24] hover:bg-black text-white px-6 h-11 rounded-xl font-black text-[10px] uppercase tracking-widest"
+          >
+            {joining ? "Starting…" : "Become a member"}
+          </Button>
+        </div>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

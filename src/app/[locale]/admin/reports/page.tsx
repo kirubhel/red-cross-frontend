@@ -70,6 +70,8 @@ export default function ReportsAndAnalyticsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [zoneFilter, setZoneFilter] = useState<string>("");
   const [woredaFilter, setWoredaFilter] = useState<string>("");
+  const [zoneOptions, setZoneOptions] = useState<{ id: string; name: string }[]>([]);
+  const [woredaOptions, setWoredaOptions] = useState<{ id: string; name: string }[]>([]);
   const [showFilters, setShowFilters] = useState(false);
 
   // Live registry behind every number and chart on this page
@@ -89,6 +91,27 @@ export default function ReportsAndAnalyticsPage() {
 
     fetchRegions();
   }, []);
+
+  useEffect(() => {
+    if (!regionFilter) {
+      setZoneOptions([]);
+      setWoredaOptions([]);
+      return;
+    }
+    api.get(`/location/zones?region_id=${regionFilter}`)
+      .then((res) => setZoneOptions(res.data?.zones || []))
+      .catch(() => setZoneOptions([]));
+  }, [regionFilter]);
+
+  useEffect(() => {
+    if (!zoneFilter) {
+      setWoredaOptions([]);
+      return;
+    }
+    api.get(`/location/woredas?zone_id=${encodeURIComponent(zoneFilter)}`)
+      .then((res) => setWoredaOptions(res.data?.woredas || []))
+      .catch(() => setWoredaOptions([]));
+  }, [zoneFilter]);
 
   const fetchRegions = async () => {
     try {
@@ -272,7 +295,9 @@ export default function ReportsAndAnalyticsPage() {
       setShowFilters(true);
       return;
     }
-    const place = level === "zonal" ? zoneFilter : currentRegionName;
+    const place = level === "zonal"
+      ? (zoneOptions.find((zone) => zone.id === zoneFilter)?.name || zoneFilter)
+      : currentRegionName;
     await handleDownloadMembersReport("xlsx", `${level === "zonal" ? "Zonal" : "Regional"} branch report (${place})`);
   };
 
@@ -497,14 +522,9 @@ export default function ReportsAndAnalyticsPage() {
                 className="w-full h-8 px-2.5 rounded-lg bg-white text-gray-900 border border-gray-200 font-bold text-xs focus:border-[#ED1C24] outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <option value="">All Zones</option>
-                {regionFilter === "1" && (
-                  <>
-                    <option value="bole">Bole</option>
-                    <option value="arada">Arada</option>
-                    <option value="kirkos">Kirkos</option>
-                    <option value="yeka">Yeka</option>
-                  </>
-                )}
+                {zoneOptions.map((zone) => (
+                  <option key={zone.id} value={zone.id}>{zone.name}</option>
+                ))}
               </select>
             </div>
 
@@ -578,6 +598,9 @@ export default function ReportsAndAnalyticsPage() {
                 className="w-full h-8 px-2.5 rounded-lg bg-white text-gray-900 border border-gray-200 font-bold text-xs focus:border-[#ED1C24] outline-none transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <option value="">All Woredas</option>
+                {woredaOptions.map((woreda) => (
+                  <option key={woreda.id} value={woreda.id}>{woreda.name}</option>
+                ))}
               </select>
             </div>
           </div>

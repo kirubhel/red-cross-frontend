@@ -16,10 +16,13 @@ import { Button } from "@/components/ui/button";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DEFAULT_NEWS_ARTICLES } from "@/components/NewsSection";
+import Header from "@/components/layout/Header";
+import { useLanguage } from "@/context/LanguageContext";
 
 const CATEGORIES = ["All", "EMERGENCY", "HEALTH", "YOUTH", "DEVELOPMENT"];
 
 export default function NewsPage() {
+  const { lang, t } = useLanguage();
   const [news, setNews] = useState<any[]>(DEFAULT_NEWS_ARTICLES);
   const [loading, setLoading] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -61,30 +64,7 @@ export default function NewsPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <header className="bg-white border-b border-gray-100 sticky top-0 z-50">
-        <div className="container mx-auto px-6 h-20 flex items-center justify-between">
-          <Link href="/home" className="flex items-center gap-3 group">
-            <div className="relative overflow-hidden rounded-lg">
-              <Image 
-                src="/logo.png" 
-                alt="ERCS Logo" 
-                width={40} 
-                height={40} 
-                className="object-contain transition-transform duration-500 group-hover:scale-110" 
-                unoptimized
-              />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-bold text-black leading-none tracking-tight">ERCS</span>
-              <span className="text-[10px] font-bold text-[#ED1C24] uppercase tracking-[0.2em]">Ethiopia</span>
-            </div>
-          </Link>
-          <Link href="/home" className="text-sm font-bold text-black hover:text-[#ED1C24] transition-colors flex items-center gap-2">
-            <ArrowLeft className="h-4 w-4" /> Back to Home
-          </Link>
-        </div>
-      </header>
+      <Header showBackToHome={true} />
 
       {/* Hero Section */}
       <section className="bg-slate-900 text-white py-24 relative overflow-hidden">
@@ -106,10 +86,10 @@ export default function NewsPage() {
             transition={{ duration: 0.6 }}
           >
             <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-4">
-              News & Media Centre
+              {t.news.title}
             </h1>
             <p className="text-white/60 text-lg font-medium">
-              Stay updated with the latest press releases, stories, and humanitarian impact from across the nation.
+              {t.news.badge}
             </p>
           </motion.div>
         </div>
@@ -130,7 +110,7 @@ export default function NewsPage() {
                     ? 'bg-[#ED1C24] text-white shadow-lg shadow-[#ED1C24]/20' 
                     : 'bg-gray-50 text-black/60 hover:bg-gray-100 hover:text-black'}`}
               >
-                {cat}
+                {cat === "All" ? t.newsPage.all : cat === "EMERGENCY" ? t.newsPage.emergency : cat === "HEALTH" ? t.newsPage.health : cat === "YOUTH" ? t.newsPage.youth : t.newsPage.development}
               </button>
             ))}
           </div>
@@ -140,7 +120,7 @@ export default function NewsPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-black/40" />
             <input 
               type="text" 
-              placeholder="Search articles..."
+              placeholder={lang === "am" ? "ጽሑፎችን ፈልግ..." : lang === "om" ? "Barruulee barbaadi..." : "Search articles..."}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ED1C24] focus:bg-white transition-all text-sm"
@@ -217,9 +197,9 @@ export default function NewsPage() {
                   </p>
 
                   <div className="pt-4">
-                    <Link href={`/news/${article.id}`}>
+                    <Link href={`/${lang}/news/${article.id}`}>
                       <Button variant="ghost" className="p-0 hover:bg-transparent text-[#ED1C24] font-bold flex items-center gap-2 group/btn cursor-pointer">
-                        Read Story <ArrowLeft className="h-4 w-4 rotate-180 transition-transform group-hover/btn:translate-x-1" />
+                        {t.news.readStory} <ArrowLeft className="h-4 w-4 rotate-180 transition-transform group-hover/btn:translate-x-1" />
                       </Button>
                     </Link>
                   </div>

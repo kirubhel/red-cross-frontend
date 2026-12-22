@@ -8,6 +8,8 @@ import { CheckCircle2, Heart, Shield, Zap, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import PhoneNumberInput, { getLocalPhoneLength, buildFullPhoneNumber } from "@/components/ui/phone-number-input";
+import { useLanguage } from "@/context/LanguageContext";
+import { fillCopy } from "@/lib/ui-copy";
 
 // ArifPay is the only gateway, so it is shown as a logo rather than as a choice.
 const PROVIDER = "ARIFPAY";
@@ -19,6 +21,7 @@ interface DonationModalProps {
 }
 
 export default function DonationModal({ isOpen, onClose, initialAmount = "100" }: DonationModalProps) {
+  const { t } = useLanguage();
   const [amount, setAmount] = useState("100");
   const [customAmount, setCustomAmount] = useState("");
   const [donorName, setDonorName] = useState("");
@@ -141,8 +144,8 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
                   >
                       <CheckCircle2 className="w-10 h-10" />
                   </motion.div>
-                  <h1 className="text-3xl font-black text-black tracking-tighter">Redirecting...</h1>
-                  <p className="text-sm text-gray-500 font-medium leading-relaxed">Please wait while we securely connect you to ArifPay to complete your {finalAmount} ETB donation.</p>
+                  <h1 className="text-3xl font-black text-black tracking-tighter">{t.donatePage.redirecting}</h1>
+                  <p className="text-sm text-gray-500 font-medium leading-relaxed">{fillCopy(t.donatePage.redirectingDesc, { amount: finalAmount })}</p>
                   <div className="flex justify-center gap-2 pb-4">
                       <div className="w-1.5 h-1.5 bg-[#ED1C24] rounded-full animate-bounce [animation-delay:-0.3s]"></div>
                       <div className="w-1.5 h-1.5 bg-[#ED1C24] rounded-full animate-bounce [animation-delay:-0.15s]"></div>
@@ -154,17 +157,17 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
                   <div className="mb-5 space-y-0.5">
                      <img src="/PaymentProviders/ArifPay.png" alt="ArifPay" className="h-7 w-auto mb-3 object-contain" />
                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-red-50 text-[#ED1C24] rounded-full text-[8px] font-black uppercase tracking-[0.15em]">
-                         <Heart className="h-2 w-2 fill-current" /> Support
+                         <Heart className="h-2 w-2 fill-current" /> {t.donatePage.support}
                      </div>
                      <h2 className="text-2xl font-black text-black tracking-tighter">
-                        Empower <span className="text-[#ED1C24]">Impact</span>
+                        {t.donatePage.empowerImpact}
                      </h2>
                   </div>
 
                   <div className="space-y-5">
                     {/* Amount Selection */}
                     <div className="space-y-3">
-                        <Label className="text-[9px] font-black uppercase tracking-[0.2em] text-black/30 ml-1">Choose Amount</Label>
+                        <Label className="text-[9px] font-black uppercase tracking-[0.2em] text-black/30 ml-1">{t.donatePage.chooseAmount}</Label>
                         <div className="grid grid-cols-5 gap-1.5">
                             {["50", "100", "500", "1000", "2000"].map((val) => (
                                 <button
@@ -193,7 +196,7 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
                         </div>
                         
                         <div className="relative group/input">
-                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold tracking-widest text-[8px] z-10 group-focus-within/input:text-black transition-colors uppercase">Custom (ETB)</span>
+                            <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-bold tracking-widest text-[8px] z-10 group-focus-within/input:text-black transition-colors uppercase">{t.donatePage.customEtb}</span>
                             <Input 
                                 type="text"
                                 inputMode="decimal"
@@ -213,12 +216,12 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
 
                   <div className="space-y-2">
                     <Label htmlFor="donor-name" className="text-[9px] font-black uppercase tracking-[0.2em] text-black/30 ml-1">
-                      Name <span className="text-black/20">(Optional)</span>
+                      {t.donatePage.nameOptional} <span className="text-black/20">{t.donatePage.optional}</span>
                     </Label>
                     <Input
                       id="donor-name"
                       type="text"
-                      placeholder="Anonymous"
+                      placeholder={t.donatePage.anonymous}
                       maxLength={100}
                       value={donorName}
                       onChange={(e) => setDonorName(e.target.value)}
@@ -227,7 +230,7 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
                   </div>
 
                   <div className="space-y-2">
-                    <Label className="text-[9px] font-black uppercase tracking-[0.2em] text-black/30 ml-1">Phone Number</Label>
+                    <Label className="text-[9px] font-black uppercase tracking-[0.2em] text-black/30 ml-1">{t.donatePage.phoneNumber}</Label>
                     <PhoneNumberInput
                       countryCode={countryCode}
                       onCountryChange={setCountryCode}
@@ -248,7 +251,7 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
                         )}
                         <div className="flex items-center justify-between px-4 py-3 bg-gray-50/50 rounded-xl border border-gray-100/50">
                            <div className="space-y-0">
-                              <span className="text-[8px] font-black uppercase tracking-[0.15em] text-black/30">Total Contribution</span>
+                              <span className="text-[8px] font-black uppercase tracking-[0.15em] text-black/30">{t.donatePage.total}</span>
                               <div className="flex items-baseline gap-1.5">
                                 <span className="text-xl font-black text-black tabular-nums">{finalAmount}</span>
                                 <span className="text-xs font-black text-[#ED1C24]">ETB</span>
@@ -267,12 +270,12 @@ export default function DonationModal({ isOpen, onClose, initialAmount = "100" }
                                    <div className="w-1 h-3 bg-white/20 rounded-full animate-pulse"></div>
                                    <div className="w-1 h-3 bg-white/40 rounded-full animate-pulse [animation-delay:-0.15s] "></div>
                                    <div className="w-1 h-3 bg-white rounded-full animate-pulse [animation-delay:-0.3s]"></div>
-                                   <span className="text-sm">Processing</span>
+                                   <span className="text-sm">{t.donatePage.processing}</span>
                                 </div>
                             ) : (
                                 <>
                                   <Zap className="h-4 w-4 fill-current text-white/50" />
-                                  <span>Donate Now</span>
+                                  <span>{t.donatePage.donateNow}</span>
                                 </>
                             )}
                         </Button>

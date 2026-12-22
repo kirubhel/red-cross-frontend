@@ -1,8 +1,9 @@
 import { defaultFooterInvolvedLinks, defaultFooterMissionLinks, defaultFooterSocialLinks } from "./footer-links";
+import { uiCopy } from "./ui-copy";
 
 export type Language = 'en' | 'am' | 'om';
 
-export const translations = {
+const baseTranslations = {
   en: {
     nav: {
       about: "About",
@@ -828,4 +829,19 @@ export const translations = {
       memberPortal: "Poortaalii Miseensaa"
     }
   }
+};
+
+function mergeLocale<T extends typeof baseTranslations.en>(base: T, extra: typeof uiCopy.en) {
+  return {
+    ...base,
+    ...extra,
+    auth: { ...base.auth, ...extra.auth },
+    dashboard: { ...base.dashboard, ...extra.dashboard },
+  };
+}
+
+export const translations = {
+  en: mergeLocale(baseTranslations.en, uiCopy.en),
+  am: mergeLocale(baseTranslations.am, uiCopy.am),
+  om: mergeLocale(baseTranslations.om, uiCopy.om),
 };

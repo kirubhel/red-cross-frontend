@@ -34,6 +34,9 @@ import RegistrationDateDisplay from "@/components/ui/registration-date-display";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { REGIONS, REGION_MAP_VALUE_TO_ID, GENDER_OPTIONS, ETHIOPIA_LOCATION_DATA, ZONE_WOREDA_DATA, getWoredasForZone } from "@/lib/constants";
+import { useLanguage } from "@/context/LanguageContext";
+import { fieldLabel, fieldPlaceholder, optionLabel } from "@/lib/form-i18n";
+import { fillCopy } from "@/lib/ui-copy";
 
 const REGION_ABBR: Record<string, string> = {
   "REGION_addis_ababa": "AA",
@@ -76,6 +79,7 @@ function formatName(name: string): string {
 function MemberRegistrationContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { lang, t } = useLanguage();
   const [step, setStep] = useState(1); // 1: Details, 2: Category Selection, 3: Plans, 4: Success
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -105,9 +109,9 @@ function MemberRegistrationContent() {
   });
   const groupKind = searchParams.get("group");
   const groupTitle =
-    groupKind === "school-club" ? "School club registration"
-    : groupKind === "youth-club" ? "Youth club registration"
-    : groupKind === "organization" ? "Organization registration"
+    groupKind === "school-club" ? t.join.schoolClubReg
+    : groupKind === "youth-club" ? t.join.youthClubReg
+    : groupKind === "organization" ? t.join.organizationReg
     : "";
 
   useEffect(() => {
@@ -140,11 +144,11 @@ function MemberRegistrationContent() {
       const res = await api.get(`/public/check-phone?phone=${encodeURIComponent(fullPhone)}`);
       if (res.data?.exists) {
         setPhoneExists(true);
-        setError("This phone number is already registered. If you already have an account, please log in.");
+        setError(t.join.phoneRegisteredLogin);
         setShowLoginCTA(true);
       } else {
         setPhoneExists(false);
-        if (error && error.includes("already registered")) {
+        if (error && (error === t.join.phoneRegisteredLogin || error === t.join.phoneRegistered || error.includes("already registered"))) {
           setError("");
           setShowLoginCTA(false);
         }
@@ -287,30 +291,30 @@ function MemberRegistrationContent() {
     setError("");
 
     if (!formData.phoneNumber) {
-        setError("Phone number is required.");
+        setError(t.join.phoneRequired);
         return;
     }
 
     if (formData.tierType === "CORPORATE") {
       if (!formData.organizationName) {
-        setError("Organization Name is required.");
+        setError(t.join.orgNameRequired);
         return;
       }
       if (!formData.organizationType) {
-        setError("Organization Sector/Type is required.");
+        setError(t.join.orgTypeRequired);
         return;
       }
       // Corporate form stores representative into firstName / fatherName
       if (!formData.firstName) {
-        setError("Authorized Representative Name is required.");
+        setError(t.join.representativeRequired);
         return;
       }
       if (!formData.fatherName) {
-        setError("Representative Father Name is required.");
+        setError(t.join.representativeFatherRequired);
         return;
       }
       if (formData.country === 'ET' && !formData.region) {
-        setError("Branch/Region is required.");
+        setError(t.join.regionRequired);
         return;
       }
     } else {
@@ -329,7 +333,7 @@ function MemberRegistrationContent() {
       });
 
       if (missingFields.length > 0) {
-        setError(`Please fill in: ${missingFields.map(f => f.label).join(", ")}`);
+        setError(fillCopy(t.join.pleaseFill, { fields: missingFields.map(f => fieldLabel(f, t)).join(", ") }));
         return;
       }
 
@@ -348,19 +352,19 @@ function MemberRegistrationContent() {
         const studyVal = studyField ? String(formData[studyField.id] || "").trim() : "";
         // Only require it when the form actually shows a Field of Study input
         if (studyField && !studyVal) {
-          setError(`Please fill in your Field of Study (${studyField?.label || "Educational Background"}) for ${eduVal}.`);
+          setError(fillCopy(t.join.fieldOfStudy, { label: studyField ? fieldLabel(studyField, t) : t.join.educationalBackground, education: optionLabel(eduVal, t) }));
           return;
         }
       }
     }
 
     if (formData.country !== 'ET' && !formData.internationalAddress) {
-      setError("Please provide your full international address.");
+      setError(t.join.internationalAddressRequired);
       return;
     }
 
     if (formData.password !== formData.confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t.join.passwordsMismatch);
       return;
     }
 
@@ -379,7 +383,7 @@ function MemberRegistrationContent() {
     const basePlanAmount = selectedPlan ? (parseFloat(selectedPlan.amount) || 50) : 50;
     const numCustomAmt = parseFloat(customPaymentAmount);
     if (isNaN(numCustomAmt) || numCustomAmt < basePlanAmount) {
-      setError(`Payment amount cannot be less than the required minimum fee of ${basePlanAmount} ETB.`);
+      setError(fillCopy(t.join.amountTooLow, { amount: basePlanAmount, currency: selectedPlan?.currency || "ETB" }));
       return;
     }
 
@@ -496,7 +500,7 @@ function MemberRegistrationContent() {
                         }
                     }
                 } catch (loginErr: any) {
-                    setError("This phone number is already registered. If you need to complete payment or access your account, please log in with your password.");
+                    setError(t.join.phoneRegisteredPay);
                     setShowLoginCTA(true);
                     setLoading(false);
                     return;
@@ -525,7 +529,7 @@ function MemberRegistrationContent() {
             return;
         }
         if (!registeredPersonId) {
-            setError("We could not find your membership record. Please log in to complete your payment.");
+            setError(t.join.membershipNotFound);
             setShowLoginCTA(true);
             return;
         }
@@ -537,7 +541,7 @@ function MemberRegistrationContent() {
         await handlePayWithArifPay(registeredPersonId);
     } catch (err: any) {
          console.error("Registration error:", err);
-         setError(err.response?.data?.message || err.message || "Failed to complete registration. Please try again.");
+         setError(err.response?.data?.message || err.message || t.join.registrationFailed);
     } finally {
         setLoading(false);
     }
@@ -553,7 +557,7 @@ function MemberRegistrationContent() {
       const baseAmount = selectedPlan ? (parseFloat(selectedPlan.amount) || 50) : 50;
       const numAmount = parseFloat(customPaymentAmount);
       if (isNaN(numAmount) || numAmount < baseAmount) {
-        setError(`Payment amount cannot be less than the minimum required fee of ${baseAmount} ETB.`);
+        setError(fillCopy(t.join.amountTooLow, { amount: baseAmount, currency: selectedPlan?.currency || "ETB" }));
         setLoading(false);
         return;
       }
@@ -581,9 +585,9 @@ function MemberRegistrationContent() {
         return;
       }
       // No checkout URL means nothing was paid: never move on to the verified-member step.
-      setError("Could not start the payment. Please try again.");
+      setError(t.join.paymentStartFailed);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.response?.data?.error || err.message || "Failed to start ArifPay payment. Please try again.");
+      setError(err?.response?.data?.message || err?.response?.data?.error || err.message || t.join.arifpayFailed);
     } finally {
       setLoading(false);
     }
@@ -599,7 +603,7 @@ function MemberRegistrationContent() {
     <>
       <div key="core-country" className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Country <span className="text-[#ED1C24] text-xs">*</span>
+          {t.fields.labels.country} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <select 
           id="country" 
@@ -616,7 +620,7 @@ function MemberRegistrationContent() {
       {(formData.country === 'ET' || !formData.country) && (
         <div key="core-region" className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            Branch / Region <span className="text-[#ED1C24] text-xs">*</span>
+            {t.fields.labels.region} <span className="text-[#ED1C24] text-xs">*</span>
           </Label>
           <select 
             id="region" 
@@ -625,7 +629,7 @@ function MemberRegistrationContent() {
             value={formData.region}
             onChange={handleChange}
           >
-            <option value="" disabled>Select Branch / Region</option>
+            <option value="" disabled>{t.fields.placeholders.region}</option>
             {REGIONS.map(r => <option key={r.value} value={r.value}>{r.name}</option>)}
           </select>
         </div>
@@ -635,7 +639,7 @@ function MemberRegistrationContent() {
       {(formData.country === 'ET' || !formData.country) && formData.region && (
         <motion.div key="core-zone" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            Zone <span className="text-[#ED1C24] text-xs">*</span>
+            {t.fields.labels.zone} <span className="text-[#ED1C24] text-xs">*</span>
           </Label>
           <select 
             id="zone" 
@@ -644,7 +648,7 @@ function MemberRegistrationContent() {
             value={formData.zone}
             onChange={handleChange}
           >
-            <option value="">Select Zone</option>
+            <option value="">{t.fields.placeholders.zone}</option>
             {zones.map(z => (
               <option key={z.id} value={z.id}>{z.name}</option>
             ))}
@@ -656,7 +660,7 @@ function MemberRegistrationContent() {
       {(formData.country === 'ET' || !formData.country) && formData.zone && (
         <motion.div key="core-woreda" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            Woreda / Sub-City <span className="text-[#ED1C24] text-xs">*</span>
+            {t.fields.labels.woreda} <span className="text-[#ED1C24] text-xs">*</span>
           </Label>
           <select 
             id="woreda" 
@@ -665,7 +669,7 @@ function MemberRegistrationContent() {
             value={formData.woreda}
             onChange={handleChange}
           >
-            <option value="">Select Woreda</option>
+            <option value="">{t.fields.placeholders.woreda}</option>
             {woredas.map(w => (
               <option key={w.id} value={w.id}>{w.name}</option>
             ))}
@@ -676,7 +680,7 @@ function MemberRegistrationContent() {
       {formData.country && formData.country !== 'ET' && (
         <div key="core-intl" className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            Address <span className="text-[#ED1C24] text-xs">*</span>
+            {t.fields.labels.internationalAddress} <span className="text-[#ED1C24] text-xs">*</span>
           </Label>
           <Input id="internationalAddress" className="h-10 rounded-lg bg-gray-50 border-none font-bold text-black px-6 text-xs" value={formData.internationalAddress} onChange={handleChange} required />
         </div>
@@ -734,7 +738,7 @@ function MemberRegistrationContent() {
       return (
         <div key={field.id} className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            {field.label} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
+            {fieldLabel(field, t)} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
           </Label>
           <div className="relative">
             <Input type={showPassword ? "text" : "password"} id="password" required={field.required} className="h-10 rounded-lg bg-gray-50 border-none px-6 pr-12 font-bold text-black text-xs" value={formData.password} onChange={handleChange} />
@@ -750,7 +754,7 @@ function MemberRegistrationContent() {
       return (
         <div key={field.id} className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            {field.label} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
+            {fieldLabel(field, t)} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
           </Label>
           <div className="relative">
             <Input type={showConfirmPassword ? "text" : "password"} id="confirmPassword" required={field.required} className="h-10 rounded-lg bg-gray-50 border-none px-6 pr-12 font-bold text-black text-xs" value={formData.confirmPassword} onChange={handleChange} />
@@ -766,7 +770,7 @@ function MemberRegistrationContent() {
       return (
         <div key={field.id} className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            {field.label} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
+            {fieldLabel(field, t)} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
           </Label>
           <div className="relative">
             <PhoneNumberInput
@@ -784,20 +788,20 @@ function MemberRegistrationContent() {
             />
             {checkingPhone && (
               <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                <span className="text-[9px] font-bold text-black/40">Checking...</span>
+                <span className="text-[9px] font-bold text-black/40">{t.join.checking}</span>
                 <div className="animate-spin rounded-full h-3 w-3 border-2 border-[#ED1C24] border-t-transparent" />
               </div>
             )}
           </div>
           {phoneExists && (
             <div className="mt-1 flex flex-col gap-1.5 p-2.5 bg-red-50 rounded-lg border border-red-100 text-left">
-              <span className="text-[10px] font-bold text-[#ED1C24]">This phone number is already registered.</span>
+              <span className="text-[10px] font-bold text-[#ED1C24]">{t.join.phoneRegistered}</span>
               <button
                 type="button"
-                onClick={() => router.push("/login")}
+                onClick={() => router.push(`/${lang}/login`)}
                 className="text-left text-[9px] font-black text-black hover:text-[#ED1C24] uppercase tracking-wider underline transition-colors"
               >
-                Log In to Portal Now
+                {t.join.loginNow}
               </button>
             </div>
           )}
@@ -817,7 +821,7 @@ function MemberRegistrationContent() {
       return (
         <RegistrationDateDisplay 
           key={field.id} 
-          label={field.label} 
+          label={fieldLabel(field, t)} 
           dateStr={formData.registrationDate || new Date().toISOString().split("T")[0]} 
         />
       );
@@ -834,7 +838,7 @@ function MemberRegistrationContent() {
       return (
         <div key={field.id} className="space-y-1 group md:col-span-1">
           <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-            {field.label} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
+            {fieldLabel(field, t)} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
           </Label>
           <DateOfBirthPicker 
             id={field.id} 
@@ -849,7 +853,7 @@ function MemberRegistrationContent() {
     return (
       <div key={field.id} className="space-y-1 group md:col-span-1">
         <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          {field.label} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
+          {fieldLabel(field, t)} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}
         </Label>
         <div className="relative">
           {field.type === 'select' ? (
@@ -860,7 +864,7 @@ function MemberRegistrationContent() {
               value={formData[field.id] || ""}
               onChange={handleChange}
             >
-              <option value="" disabled>{field.placeholder || "Select an option"}</option>
+              <option value="" disabled>{fieldPlaceholder(field, t)}</option>
               {(
                 (field.dataSource === 'GENDER' || (field.id || '').toLowerCase() === 'gender')
                   ? GENDER_OPTIONS :
@@ -868,7 +872,7 @@ function MemberRegistrationContent() {
                   ? [{ label: "URBAN", value: "URBAN" }, { label: "RURAL", value: "RURAL" }] :
                 (field.options || [])
               ).map((opt: any, i: number) => (
-                <option key={i} value={opt.value}>{opt.label}</option>
+                <option key={i} value={opt.value}>{optionLabel(opt, t)}</option>
               ))}
             </select>
           ) : (
@@ -877,7 +881,7 @@ function MemberRegistrationContent() {
               type={field.type} 
               required={field.required} 
               className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black focus:ring-2 focus:ring-[#ED1C24]/10 px-6 transition-all text-xs" 
-              placeholder={field.placeholder} 
+              placeholder={fieldPlaceholder(field, t)} 
               value={formData[field.id] || ""} 
               onChange={handleChange} 
             />
@@ -891,13 +895,13 @@ function MemberRegistrationContent() {
     <>
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          {formData.organizationType === "SCHOOL_CLUB" ? "School name" : formData.organizationType === "YOUTH_CLUB" ? "Youth club name" : "Organization / Company Name"} <span className="text-[#ED1C24] text-xs">*</span>
+          {formData.organizationType === "SCHOOL_CLUB" ? t.join.schoolName : formData.organizationType === "YOUTH_CLUB" ? t.join.youthClubName : t.join.orgCompanyName} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <Input 
           id="organizationName" 
           required 
           className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-          placeholder="e.g. Commercial Bank of Ethiopia, Ethio Telecom" 
+          placeholder={t.join.orgNamePlaceholder} 
           value={formData.organizationName || ""} 
           onChange={handleChange} 
         />
@@ -905,7 +909,7 @@ function MemberRegistrationContent() {
 
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Sector / Organization Type <span className="text-[#ED1C24] text-xs">*</span>
+          {t.join.sectorType} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <select
           id="organizationType"
@@ -914,28 +918,28 @@ function MemberRegistrationContent() {
           value={formData.organizationType || ""}
           onChange={handleChange}
         >
-          <option value="" disabled>Select Organization Type</option>
-          <option value="CORPORATE">Private Corporation / Business</option>
-          <option value="NGO">Non-Governmental Organization (NGO)</option>
-          <option value="GOVERNMENT">Government / Public Agency</option>
-          <option value="HEALTHCARE">Healthcare &amp; Medical Institution</option>
-          <option value="EDUCATIONAL">Educational Institution / University</option>
-          <option value="SCHOOL_CLUB">School club</option>
-          <option value="YOUTH_CLUB">Youth club</option>
-          <option value="FINANCIAL">Financial Institution / Banking</option>
-          <option value="OTHER">Other Enterprise</option>
+          <option value="" disabled>{t.join.selectOrgType}</option>
+          <option value="CORPORATE">{t.join.orgTypes.CORPORATE}</option>
+          <option value="NGO">{t.join.orgTypes.NGO}</option>
+          <option value="GOVERNMENT">{t.join.orgTypes.GOVERNMENT}</option>
+          <option value="HEALTHCARE">{t.join.orgTypes.HEALTHCARE}</option>
+          <option value="EDUCATIONAL">{t.join.orgTypes.EDUCATIONAL}</option>
+          <option value="SCHOOL_CLUB">{t.join.orgTypes.SCHOOL_CLUB}</option>
+          <option value="YOUTH_CLUB">{t.join.orgTypes.YOUTH_CLUB}</option>
+          <option value="FINANCIAL">{t.join.orgTypes.FINANCIAL}</option>
+          <option value="OTHER">{t.join.orgTypes.OTHER}</option>
         </select>
       </div>
 
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Representative Name <span className="text-[#ED1C24] text-xs">*</span>
+          {t.join.representativeName} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <Input 
           id="firstName" 
           required 
           className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-          placeholder="e.g. Abebe" 
+          placeholder={t.fields.placeholders.firstName} 
           value={formData.firstName || ""} 
           onChange={handleChange} 
         />
@@ -943,13 +947,13 @@ function MemberRegistrationContent() {
 
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Representative Father Name <span className="text-[#ED1C24] text-xs">*</span>
+          {t.join.representativeFather} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <Input 
           id="fatherName" 
           required 
           className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-          placeholder="e.g. Kebede" 
+          placeholder={t.fields.placeholders.fatherName} 
           value={formData.fatherName || ""} 
           onChange={handleChange} 
         />
@@ -957,7 +961,7 @@ function MemberRegistrationContent() {
 
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Official Corporate Phone <span className="text-[#ED1C24] text-xs">*</span>
+          {t.join.corporatePhone} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <div className="relative">
           <PhoneNumberInput
@@ -973,7 +977,7 @@ function MemberRegistrationContent() {
           />
           {checkingPhone && (
             <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-              <span className="text-[9px] font-bold text-black/40">Checking...</span>
+              <span className="text-[9px] font-bold text-black/40">{t.join.checking}</span>
               <div className="animate-spin rounded-full h-3 w-3 border-2 border-[#ED1C24] border-t-transparent" />
             </div>
           )}
@@ -988,7 +992,7 @@ function MemberRegistrationContent() {
 
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Portal Password <span className="text-[#ED1C24] text-xs">*</span>
+          {t.join.portalPassword} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <div className="relative">
           <Input 
@@ -1007,7 +1011,7 @@ function MemberRegistrationContent() {
 
       <div className="space-y-1 group md:col-span-1">
         <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-          Confirm Password <span className="text-[#ED1C24] text-xs">*</span>
+          {t.join.confirmPassword} <span className="text-[#ED1C24] text-xs">*</span>
         </Label>
         <div className="relative">
           <Input 
@@ -1046,16 +1050,16 @@ function MemberRegistrationContent() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-black uppercase tracking-wider text-black block">
-                  {showMoreDetails ? "Hide Additional Details" : "Add More Details (Optional)"}
+                  {showMoreDetails ? t.join.hideDetails : t.join.addDetails}
                 </span>
                 {!showMoreDetails && (formData.representativeTitle || formData.email || formData.kebele || formData.website) && (
                   <span className="text-[9px] font-black uppercase bg-red-100 text-[#ED1C24] px-2 py-0.5 rounded-full">
-                    Details Entered
+                    {t.join.detailsEntered}
                   </span>
                 )}
               </div>
               <span className="text-[10px] text-gray-500 font-medium">
-                Designation, Corporate Email, Head Office Kebele &amp; Website
+                {t.join.corporateOptionalHint}
               </span>
             </div>
           </div>
@@ -1076,12 +1080,12 @@ function MemberRegistrationContent() {
             >
               <div className="space-y-1 group md:col-span-1">
                 <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-                  Designation / Role in Organization
+                  {t.join.designation}
                 </Label>
                 <Input 
                   id="representativeTitle" 
                   className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-                  placeholder="e.g. Managing Director, CSR Lead" 
+                  placeholder={t.join.designationPlaceholder} 
                   value={formData.representativeTitle || ""} 
                   onChange={handleChange} 
                 />
@@ -1089,13 +1093,13 @@ function MemberRegistrationContent() {
 
               <div className="space-y-1 group md:col-span-1">
                 <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-                  Official Corporate Email (Optional)
+                  {t.join.corporateEmail}
                 </Label>
                 <Input 
                   id="email" 
                   type="email"
                   className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-                  placeholder="e.g. csr@company.com" 
+                  placeholder={t.join.corporateEmailPlaceholder} 
                   value={formData.email || ""} 
                   onChange={handleChange} 
                 />
@@ -1103,12 +1107,12 @@ function MemberRegistrationContent() {
 
               <div className="space-y-1 group md:col-span-1">
                 <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-                  Head Office Kebele / Address
+                  {t.join.headOffice}
                 </Label>
                 <Input 
                   id="kebele" 
                   className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-                  placeholder="e.g. Bole Sub-city, Woreda 03, Building 4" 
+                  placeholder={t.join.headOfficePlaceholder} 
                   value={formData.kebele || ""} 
                   onChange={handleChange} 
                 />
@@ -1116,13 +1120,13 @@ function MemberRegistrationContent() {
 
               <div className="space-y-1 group md:col-span-1">
                 <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-                  Official Website (Optional)
+                  {t.join.website}
                 </Label>
                 <Input 
                   id="website" 
                   type="url"
                   className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 text-xs" 
-                  placeholder="e.g. https://company.com" 
+                  placeholder={t.join.websitePlaceholder} 
                   value={formData.website || ""} 
                   onChange={handleChange} 
                 />
@@ -1188,16 +1192,16 @@ function MemberRegistrationContent() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-black uppercase tracking-wider text-black block">
-                      {showMoreDetails ? "Hide Additional Details" : "Add More Details (Optional)"}
+                      {showMoreDetails ? t.join.hideDetails : t.join.addDetails}
                     </span>
                     {!showMoreDetails && optionalFields.some((f: any) => formData[f.id]) && (
                       <span className="text-[9px] font-black uppercase bg-red-100 text-[#ED1C24] px-2 py-0.5 rounded-full">
-                        Details Entered
+                        {t.join.detailsEntered}
                       </span>
                     )}
                   </div>
                   <span className="text-[10px] text-gray-500 font-medium">
-                    Occupation, Education, Kebele, Area, Languages &amp; Email
+                    {t.join.optionalHint}
                   </span>
                 </div>
               </div>
@@ -1244,22 +1248,22 @@ function MemberRegistrationContent() {
             <div className="order-1 flex flex-col space-y-6 lg:sticky lg:top-20">
                 <div className="hidden lg:block space-y-4">
                     <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-red-50 text-[#ED1C24] rounded-full text-[9px] font-black uppercase tracking-[0.2em]">
-                        <ShieldCheck className="h-2.5 w-2.5 fill-current" /> Official Member
+                        <ShieldCheck className="h-2.5 w-2.5 fill-current" /> {t.join.officialMember}
                     </div>
                     <h1 className="text-6xl font-black text-black leading-[0.8] tracking-tighter">
-                        Stand With <br />
-                        <span className="text-[#ED1C24]">Humanity.</span>
+                        {t.join.standWith} <br />
+                        <span className="text-[#ED1C24]">{t.join.humanity}</span>
                     </h1>
                     <p className="text-lg text-black/60 font-medium max-w-sm">
-                        Your membership sustains our critical operations. Join millions of Ethiopians supporting our mission.
+                        {t.join.membershipLead}
                     </p>
                 </div>
 
                 <div className="hidden lg:block space-y-6 pt-10 border-t border-gray-100">
                     {[
-                        { icon: ShieldCheck, text: "Official Credentials" },
-                        { icon: User, text: "Assembly Voting Rights" },
-                        { icon: Heart, text: "Sustainable Impact" }
+                        { icon: ShieldCheck, text: t.join.officialCredentials },
+                        { icon: User, text: t.join.votingRights },
+                        { icon: Heart, text: t.join.sustainableImpact }
                     ].map((item, idx) => (
                         <div key={idx} className="flex items-center gap-4">
                             <div className="h-10 w-10 rounded-xl bg-red-50 flex items-center justify-center shrink-0">
@@ -1271,7 +1275,7 @@ function MemberRegistrationContent() {
                 </div>
 
                 <Button asChild className="w-full lg:max-w-sm h-12 rounded-xl bg-[#ED1C24] text-white font-black hover:bg-black gap-2">
-                    <Link href="/login">Log in <ChevronRight className="h-4 w-4" /></Link>
+                    <Link href={`/${lang}/login`}>{t.join.logIn} <ChevronRight className="h-4 w-4" /></Link>
                 </Button>
             </div>
 
@@ -1283,7 +1287,7 @@ function MemberRegistrationContent() {
 
         <div className="w-full text-left mb-8">
   <h1 className="text-2xl md:text-3xl font-black text-black tracking-normal uppercase leading-none">
-    Member &nbsp; Registration &nbsp; Form
+    {t.join.memberFormTitle}
 </h1>
     <div className="mt-3 h-1 w-12 bg-[#ED1C24] rounded-full" />
 </div>
@@ -1292,9 +1296,9 @@ function MemberRegistrationContent() {
                         <motion.div key="step1" {...stepVariants}>
                             <div className="space-y-0.5 mb-5">
                                 <h2 className="text-2xl font-black text-black tracking-tighter">
-                                  {groupTitle || (formData.tierType === "CORPORATE" ? "Corporate Member Registration" : "Individual Member Registration")}
+                                  {groupTitle || (formData.tierType === "CORPORATE" ? t.join.corporateReg : t.join.individualReg)}
                                 </h2>
-                                <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">Step 1 of 2 · Registration Details</p>
+                                <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">{t.join.stepDetails}</p>
                             </div>
 
                             {/* Category Selection Tabs: Individual vs Corporate. Group links open one form. */}
@@ -1311,7 +1315,7 @@ function MemberRegistrationContent() {
                                     )}
                                 >
                                     <User className={cn("h-4 w-4", formData.tierType === "INDIVIDUAL" ? "text-[#ED1C24]" : "text-black/30")} />
-                                    <span>Individual Member</span>
+                                    <span>{t.join.individualMember}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -1324,7 +1328,7 @@ function MemberRegistrationContent() {
                                     )}
                                 >
                                     <Building2 className={cn("h-4 w-4", formData.tierType === "CORPORATE" ? "text-[#ED1C24]" : "text-black/30")} />
-                                    <span>Corporate Member</span>
+                                    <span>{t.join.corporateMember}</span>
                                 </button>
                             </div>
                             )}
@@ -1339,14 +1343,14 @@ function MemberRegistrationContent() {
                                   className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[#ED1C24] focus:ring-[#ED1C24]"
                                 />
                                 <div className="space-y-0.5">
-                                  <span className="text-xs font-black text-black block">Registering someone else &amp; paying on their behalf</span>
-                                  <span className="text-[11px] font-medium text-gray-500 block">Enter the new member&apos;s details below, and provide your own phone number to complete the payment.</span>
+                                  <span className="text-xs font-black text-black block">{t.join.registerOnBehalf}</span>
+                                  <span className="text-[11px] font-medium text-gray-500 block">{t.join.registerOnBehalfHint}</span>
                                 </div>
                               </label>
                               {formData.registerOnBehalf && (
                                 <div className="pt-1 space-y-1.5">
                                   <Label className="text-[9px] font-black uppercase tracking-widest text-black/50 ml-1">
-                                    Your Phone Number (Payer) <span className="text-[#ED1C24] text-xs">*</span>
+                                    {t.join.payerPhone} <span className="text-[#ED1C24] text-xs">*</span>
                                   </Label>
                                   <PhoneNumberInput
                                     countryCode={formData.payerCountry || "ET"}
@@ -1361,17 +1365,17 @@ function MemberRegistrationContent() {
 
                              <form onSubmit={(e) => { 
                                  e.preventDefault(); 
-                                 if (!formData.phoneNumber) { setError("Phone number is required."); return; }
+                                 if (!formData.phoneNumber) { setError(t.join.phoneRequired); return; }
                                  if ((formData.country === "ET" || !formData.country) && !formData.region) { 
-                                   setError("Please select your Branch / Region."); 
+                                   setError(t.join.selectRegion); 
                                    return; 
                                  }
                                  if (formData.tierType === "CORPORATE" && !formData.organizationName) { 
-                                   setError("Organization Name is required for corporate registration."); 
+                                   setError(t.join.orgNameCorporate); 
                                    return; 
                                  }
                                  if (formData.password !== formData.confirmPassword) { 
-                                   setError("Passwords do not match."); 
+                                   setError(t.join.passwordsMismatch); 
                                    return; 
                                  }
                                  setError("");
@@ -1382,7 +1386,7 @@ function MemberRegistrationContent() {
                                  </div>
                                  {error && <div className="text-red-500 text-[10px] font-bold text-center italic">{error}</div>}
                                  <Button type="submit" className="w-full h-12 bg-black hover:bg-[#ED1C24] text-white rounded-xl text-base font-black shadow-lg transition-all flex items-center justify-center gap-2">
-                                     Continue to Plans <ChevronRight className="h-4 w-4" />
+                                     {t.join.continueToPlans} <ChevronRight className="h-4 w-4" />
                                  </Button>
                              </form>
                         </motion.div>
@@ -1391,8 +1395,8 @@ function MemberRegistrationContent() {
                     {step === 2 && (
                         <motion.div key="tier-select" {...stepVariants} className="space-y-6">
                             <div className="space-y-0.5 text-center">
-                                <h2 className="text-3xl font-black text-black tracking-tighter">Membership Portal</h2>
-                                <p className="text-black/40 font-bold uppercase tracking-widest text-[9px]">Step 2 of 3 · Select Category</p>
+                                <h2 className="text-3xl font-black text-black tracking-tighter">{t.join.membershipPortal}</h2>
+                                <p className="text-black/40 font-bold uppercase tracking-widest text-[9px]">{t.join.stepCategory}</p>
                             </div>
 
                             <div className="grid grid-cols-1 gap-4">
@@ -1407,8 +1411,8 @@ function MemberRegistrationContent() {
                                         <User className="h-6 w-6" />
                                     </div>
                                     <div className="flex-1">
-                                        <h3 className="text-xl font-black text-black tracking-tight">Individual</h3>
-                                        <p className="text-gray-400 text-xs font-medium">Personal humanitarian commitment.</p>
+                                        <h3 className="text-xl font-black text-black tracking-tight">{t.join.individual}</h3>
+                                        <p className="text-gray-400 text-xs font-medium">{t.join.personalCommitment}</p>
                                     </div>
                                     <ChevronRight className="h-5 w-5 ml-auto text-gray-200 group-hover:text-[#ED1C24] group-hover:translate-x-1 transition-all" />
                                 </button>
@@ -1424,8 +1428,8 @@ function MemberRegistrationContent() {
                                         <Globe className="h-6 w-6" />
                                     </div>
                                     <div className="flex-1">
-                                        <h3 className="text-xl font-black text-black tracking-tight">Corporate</h3>
-                                        <p className="text-gray-400 text-xs font-medium">Organizational humanitarian impact.</p>
+                                        <h3 className="text-xl font-black text-black tracking-tight">{t.join.corporate}</h3>
+                                        <p className="text-gray-400 text-xs font-medium">{t.join.orgImpact}</p>
                                     </div>
                                     <ChevronRight className="h-5 w-5 ml-auto text-gray-200 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
                                 </button>
@@ -1433,7 +1437,7 @@ function MemberRegistrationContent() {
 
                              <div className="flex justify-start">
                                 <Button variant="ghost" onClick={() => setStep(1)} className="font-bold flex items-center gap-2 text-black/40 hover:text-black hover:bg-gray-50 px-4 py-2 rounded-lg transition-all text-xs">
-                                     <ArrowLeft className="h-3.5 w-3.5" /> Back to My Details
+                                     <ArrowLeft className="h-3.5 w-3.5" /> {t.join.backToDetails}
                                 </Button>
                             </div>
                         </motion.div>
@@ -1442,8 +1446,8 @@ function MemberRegistrationContent() {
                     {step === 3 && (
                         <motion.div key="step3-plans" {...stepVariants} className="space-y-6">
                             <div className="space-y-0.5 text-center">
-                                <h2 className="text-3xl font-black text-black tracking-tighter">Account Portal</h2>
-                                <p className="text-black/40 font-bold uppercase tracking-widest text-[9px]">Step 2 of 2 · Custom Subscription</p>
+                                <h2 className="text-3xl font-black text-black tracking-tighter">{t.join.accountPortal}</h2>
+                                <p className="text-black/40 font-bold uppercase tracking-widest text-[9px]">{t.join.stepPlans}</p>
                             </div>
 
                             {registeredLoggedIn && (
@@ -1451,18 +1455,18 @@ function MemberRegistrationContent() {
                                 <div className="flex items-center gap-3">
                                   <div className="h-8 w-8 rounded-xl bg-emerald-500 text-white flex items-center justify-center font-bold text-sm">✓</div>
                                   <div>
-                                    <p className="text-xs font-black text-emerald-900">Account Registered &amp; Auto-Logged In</p>
-                                    <p className="text-[10px] text-emerald-600 font-semibold">Select your plan below and complete payment to obtain your official Member ID card.</p>
+                                    <p className="text-xs font-black text-emerald-900">{t.join.registeredLoggedIn}</p>
+                                    <p className="text-[10px] text-emerald-600 font-semibold">{t.join.registeredHint}</p>
                                   </div>
                                 </div>
-                                <span className="text-[9px] font-black uppercase tracking-wider bg-white text-emerald-700 px-2.5 py-1 rounded-lg border border-emerald-200">Session Active</span>
+                                <span className="text-[9px] font-black uppercase tracking-wider bg-white text-emerald-700 px-2.5 py-1 rounded-lg border border-emerald-200">{t.join.sessionActive}</span>
                               </div>
                             )}
 
                             <form onSubmit={registeredLoggedIn ? (e) => { e.preventDefault(); handlePayWithArifPay(); } : handleSubmit} className="space-y-8">
                                 <div className="space-y-4">
                                      <div className="flex justify-between items-center px-1">
-                                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Select or Change Plan</span>
+                                        <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{t.join.selectPlan}</span>
                                         <div className="flex bg-gray-100 p-1 rounded-xl border border-gray-200/80 gap-1">
                                           <button
                                             type="button"
@@ -1474,7 +1478,7 @@ function MemberRegistrationContent() {
                                                 : "text-gray-500 hover:text-black"
                                             )}
                                           >
-                                            <User className="h-3 w-3" /> Individual
+                                            <User className="h-3 w-3" /> {t.join.individual}
                                           </button>
                                           <button
                                             type="button"
@@ -1486,14 +1490,14 @@ function MemberRegistrationContent() {
                                                 : "text-gray-500 hover:text-black"
                                             )}
                                           >
-                                            <Building2 className="h-3 w-3" /> Corporate
+                                            <Building2 className="h-3 w-3" /> {t.join.corporate}
                                           </button>
                                         </div>
                                      </div>
                                      <div className="grid grid-cols-1 gap-3">
                                         {membershipPlans.length === 0 ? (
                                             <div className="text-center py-8 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-200">
-                                                <div className="text-[9px] font-black uppercase tracking-widest text-black/40 mt-3">Fetching premium plans...</div>
+                                                <div className="text-[9px] font-black uppercase tracking-widest text-black/40 mt-3">{t.join.fetchingPlans}</div>
                                             </div>
                                         ) : membershipPlans
                                             .filter(p => p.tier_type === formData.tierType)
@@ -1507,7 +1511,7 @@ function MemberRegistrationContent() {
                                                 )}
                                             >
                                                 <input type="radio" name="membershipType" className="sr-only" checked={formData.membershipType === plan.short_code} onChange={() => handleTypeSelect(plan.short_code)} />
-                                                {plan.is_featured && <div className="absolute top-0 right-0 px-3 py-1 bg-[#ED1C24] text-white text-[8px] font-black uppercase tracking-widest rounded-bl-xl shadow-md">Featured</div>}
+                                                {plan.is_featured && <div className="absolute top-0 right-0 px-3 py-1 bg-[#ED1C24] text-white text-[8px] font-black uppercase tracking-widest rounded-bl-xl shadow-md">{t.join.featured}</div>}
                                                 <div className="flex items-center gap-4">
                                                     <div className={cn(
                                                         "h-10 w-10 rounded-xl flex items-center justify-center transition-all",
@@ -1517,12 +1521,12 @@ function MemberRegistrationContent() {
                                                     </div>
                                                     <div>
                                                        <h3 className="font-black text-lg tracking-tighter leading-none text-black">{plan.name}</h3>
-                                                       <p className="text-black/60 text-[9px] font-bold mt-1 uppercase tracking-widest">{plan.description}</p>
+                                                       <p className="text-black/70 text-xs font-medium mt-1 leading-relaxed">{plan.description}</p>
                                                     </div>
                                                 </div>
                                                 <div className="text-right">
                                                    <div className="text-xl font-black text-black tracking-tighter">{plan.amount} <span className="text-[10px] font-bold text-black/30 tracking-normal">{plan.currency}</span></div>
-                                                   <div className="text-[8px] font-black text-[#ED1C24] uppercase tracking-widest">per {plan.subscription_type.toLowerCase()}</div>
+                                                   <div className="text-[8px] font-black text-[#ED1C24] uppercase tracking-widest">{fillCopy(t.join.per, { period: plan.subscription_type.toLowerCase() })}</div>
                                                 </div>
                                                 {formData.membershipType === plan.short_code && (
                                                     <div className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-[#ED1C24] flex items-center justify-center text-white shadow-xl animate-in zoom-in-50 duration-300">
@@ -1548,14 +1552,14 @@ function MemberRegistrationContent() {
                                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
                                         <div>
                                           <label className="text-xs font-black uppercase tracking-wider text-black flex items-center gap-1.5">
-                                            <CreditCard className="h-3.5 w-3.5 text-[#ED1C24]" /> Membership Payment Amount
+                                            <CreditCard className="h-3.5 w-3.5 text-[#ED1C24]" /> {t.join.paymentAmount}
                                           </label>
                                           <p className="text-[11px] text-gray-500 font-medium">
-                                            Enter the amount you wish to contribute. Minimum required fee is {basePlanFee} {planCurrency}.
+                                            {fillCopy(t.join.paymentHint, { amount: basePlanFee, currency: planCurrency })}
                                           </p>
                                         </div>
                                         <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-1 bg-red-50 text-[#ED1C24] rounded-full border border-red-100/60 self-start sm:self-auto">
-                                          Min: {basePlanFee} {planCurrency}
+                                          {fillCopy(t.join.min, { amount: basePlanFee, currency: planCurrency })}
                                         </span>
                                       </div>
 
@@ -1595,23 +1599,23 @@ function MemberRegistrationContent() {
                                         {/* Dynamic validation message */}
                                         {!isCustomAmtValid ? (
                                           <p className="text-[11px] font-bold text-[#ED1C24] flex items-center gap-1">
-                                            ⚠️ Amount cannot be less than the required minimum plan fee of {basePlanFee} {planCurrency}.
+                                            ⚠️ {fillCopy(t.join.amountTooLow, { amount: basePlanFee, currency: planCurrency })}
                                           </p>
                                         ) : extraContributionAmt > 0 ? (
                                           <p className="text-[11px] font-bold text-emerald-600 flex items-center gap-1">
-                                            ✓ Selected plan: {selectedPlanObj?.name || formData.membershipType} ({basePlanFee} {planCurrency}) + Extra humanitarian contribution: {extraContributionAmt.toLocaleString()} {planCurrency}! Thank you!
+                                            ✓ {fillCopy(t.join.extraContribution, { plan: selectedPlanObj?.name || formData.membershipType, amount: basePlanFee, currency: planCurrency, extra: extraContributionAmt.toLocaleString() })}
                                           </p>
                                         ) : (
                                           <p className="text-[11px] font-medium text-gray-400">
-                                            You can enter a higher amount to make an additional contribution to Ethiopian Red Cross Society humanitarian programs.
+                                            {t.join.higherAmount}
                                           </p>
                                         )}
 
                                         {/* Quick Contribution Suggestion Chips */}
                                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                                          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mr-1">Quick Select:</span>
+                                          <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mr-1">{t.join.quickSelect}</span>
                                           {[
-                                            { label: `Base (${basePlanFee})`, value: basePlanFee },
+                                            { label: fillCopy(t.join.base, { amount: basePlanFee }), value: basePlanFee },
                                             { label: `${basePlanFee + 50}`, value: basePlanFee + 50 },
                                             { label: `${basePlanFee + 150}`, value: basePlanFee + 150 },
                                             { label: `${basePlanFee + 450}`, value: basePlanFee + 450 },
@@ -1647,7 +1651,7 @@ function MemberRegistrationContent() {
 
                                 <div className="bg-red-50 p-4 rounded-2xl text-[10px] font-bold text-[#ED1C24] leading-relaxed border border-red-100/50 flex items-start gap-3">
                                     <div className="h-5 w-5 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm"><ShieldCheck className="h-3 w-3" /></div>
-                                    Secure Payment Notice: Member ID & digital cards are issued immediately after completing payment via encrypted ArifPay gateway.
+                                    {t.join.secureNotice}
                                 </div>
 
                                 {error && (
@@ -1658,17 +1662,17 @@ function MemberRegistrationContent() {
                                         {showLoginCTA && (
                                             <Button
                                                 type="button"
-                                                onClick={() => router.push("/login")}
+                                                onClick={() => router.push(`/${lang}/login`)}
                                                 className="w-full h-12 bg-black hover:bg-[#ED1C24] text-white rounded-xl font-black text-xs uppercase tracking-widest transition-all shadow-lg"
                                             >
-                                                Log In to Portal Now
+                                                {t.join.loginNow}
                                             </Button>
                                         )}
                                     </div>
                                 )}
 
                                  <div className="flex gap-3 pt-1">
-                                     <Button type="button" variant="ghost" className="h-12 rounded-xl font-black px-6 text-black/40 hover:text-black hover:bg-gray-50 transition-all text-sm" onClick={() => setStep(1)} disabled={loading}>Back to Details</Button>
+                                     <Button type="button" variant="ghost" className="h-12 rounded-xl font-black px-6 text-black/40 hover:text-black hover:bg-gray-50 transition-all text-sm" onClick={() => setStep(1)} disabled={loading}>{t.join.backToDetails}</Button>
                                      {(() => {
                                        const selectedPlanObj = membershipPlans.find(p => p.short_code === formData.membershipType);
                                        const basePlanFee = selectedPlanObj ? (parseFloat(selectedPlanObj.amount) || 50) : 50;
@@ -1681,10 +1685,10 @@ function MemberRegistrationContent() {
                                            disabled={loading || !isValid} 
                                            className="flex-1 h-12 bg-[#ED1C24] hover:bg-black text-white rounded-xl text-sm font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 cursor-pointer"
                                          >
-                                           {loading ? "Processing..." : registeredLoggedIn ? (
-                                             <>⚡ Pay {isValid ? `${parsedAmt.toLocaleString()} ETB` : ""} via ArifPay</>
+                                           {loading ? t.join.processing : registeredLoggedIn ? (
+                                             <>⚡ {fillCopy(t.join.payViaArifPay, { amount: isValid ? `${parsedAmt.toLocaleString()} ETB` : "" })}</>
                                            ) : (
-                                             <><CreditCard className="h-4 w-4" /> Register &amp; Proceed to Pay {isValid ? `${parsedAmt.toLocaleString()} ETB` : ""}</>
+                                             <><CreditCard className="h-4 w-4" /> {fillCopy(t.join.registerAndPay, { amount: isValid ? `${parsedAmt.toLocaleString()} ETB` : "" })}</>
                                            )}
                                          </Button>
                                        );
@@ -1701,9 +1705,9 @@ function MemberRegistrationContent() {
                                 <div className="absolute -inset-2 rounded-[36px] border-2 border-green-100 animate-ping opacity-20" />
                             </div>
                             <div className="space-y-3">
-                                <h2 className="text-3xl font-black text-black tracking-tighter">Welcome Aboard.</h2>
+                                <h2 className="text-3xl font-black text-black tracking-tighter">{t.join.welcomeAboard}</h2>
                                 <p className="text-black/60 font-medium text-base leading-relaxed max-w-xs mx-auto">
-                                    Your humanitarian journey has officially begun! Check your phone for your temporary credentials.
+                                    {t.join.memberSuccess}
                                 </p>
                             </div>
                             {memberId && (
@@ -1715,13 +1719,13 @@ function MemberRegistrationContent() {
                                                 <div className="bg-white p-1 rounded-lg">
                                                     <Image src="/logo.jpg" alt="ERCS" width={18} height={18} unoptimized />
                                                 </div>
-                                                <span className="text-white font-black text-[9px] uppercase tracking-widest italic opacity-60">Verified Member</span>
+                                                <span className="text-white font-black text-[9px] uppercase tracking-widest italic opacity-60">{t.join.verifiedMember}</span>
                                             </div>
                                             <ShieldCheck className="h-5 w-5 text-[#ED1C24]" />
                                         </div>
                                         
                                         <div className="space-y-0.5">
-                                            <div className="text-[9px] font-black text-white/30 uppercase tracking-[0.4em]">Membership ID</div>
+                                            <div className="text-[9px] font-black text-white/30 uppercase tracking-[0.4em]">{t.join.membershipId}</div>
                                             <div className="text-2xl font-black text-white tracking-tighter" style={{ fontVariantNumeric: "tabular-nums" }}>
                                                 {memberId}
                                             </div>
@@ -1729,8 +1733,8 @@ function MemberRegistrationContent() {
 
                                         <div className="pt-3 border-t border-white/5 flex justify-between items-end">
                                             <div className="space-y-0.5">
-                                                <div className="text-[7px] font-black text-white/20 uppercase tracking-widest">Type</div>
-                                                <div className="text-[10px] font-bold text-white uppercase">{formData.tierType}</div>
+                                                <div className="text-[7px] font-black text-white/20 uppercase tracking-widest">{t.join.type}</div>
+                                                <div className="text-[10px] font-bold text-white uppercase">{formData.tierType === "CORPORATE" ? t.join.corporate : t.join.individual}</div>
                                             </div>
                                             <QrCode className="h-8 w-8 text-white/20" />
                                         </div>
@@ -1738,14 +1742,14 @@ function MemberRegistrationContent() {
                                 </div>
                             )}
                             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
-                              <Link href="/dashboard">
+                              <Link href={`/${lang}/dashboard`}>
                                 <Button className="h-14 bg-[#ED1C24] hover:bg-black text-white rounded-2xl px-8 text-base font-black shadow-xl shadow-red-500/20 transition-all flex items-center justify-center gap-2">
-                                  Go to Portal Dashboard <ChevronRight className="h-5 w-5" />
+                                  {t.join.goToDashboard} <ChevronRight className="h-5 w-5" />
                                 </Button>
                               </Link>
-                              <Link href="/home">
+                              <Link href={`/${lang}/home`}>
                                 <Button variant="outline" className="h-14 border-gray-200 hover:bg-gray-50 text-black rounded-2xl px-8 text-base font-black transition-all">
-                                  Back to Home
+                                  {t.join.backToHome}
                                 </Button>
                               </Link>
                             </div>
@@ -1757,7 +1761,7 @@ function MemberRegistrationContent() {
        </main>
 
        <footer className="relative z-10 px-6 py-10 text-center border-t border-gray-50 mt-10">
-            <p className="text-[10px] font-black text-black/20 uppercase tracking-[0.4em]"> Ethiopian Red Cross Society · Alleviating Human Suffering Since 1935 </p>
+            <p className="text-[10px] font-black text-black/20 uppercase tracking-[0.4em]"> {t.join.footer} </p>
        </footer>
     </div>
   );

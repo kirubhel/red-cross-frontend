@@ -31,46 +31,48 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getUserScope } from "@/lib/auth-scope";
+import api from "@/lib/api";
+import { allowedModulesForUser, parseModuleAccess } from "@/lib/module-access";
 
-type NavItem = { href: string; label: string; icon: LucideIcon; superOnly?: boolean };
+type NavItem = { href: string; label: string; icon: LucideIcon; superOnly?: boolean; moduleId?: string };
 
 const navigationSections: { title: string; items: NavItem[] }[] = [
   {
     title: "Core Registry",
     items: [
-      { href: "/admin", label: "Overview", icon: LayoutDashboard },
-      { href: "/admin/members", label: "Members", icon: Users },
-      { href: "/admin/volunteers", label: "Volunteers", icon: HandHeart },
-      { href: "/admin/organizations", label: "Organizations", icon: Building2 },
+      { href: "/admin", label: "Overview", icon: LayoutDashboard, moduleId: "OVERVIEW" },
+      { href: "/admin/members", label: "Members", icon: Users, moduleId: "MEMBERS" },
+      { href: "/admin/volunteers", label: "Volunteers", icon: HandHeart, moduleId: "VOLUNTEERS" },
+      { href: "/admin/organizations", label: "Organizations", icon: Building2, moduleId: "ORGANIZATIONS" },
       { href: "/admin/branches", label: "Branches", icon: MapPin },
-      { href: "/admin/volunteer-requests", label: "Volunteer Requests", icon: ClipboardList },
-      { href: "/admin/certifications", label: "Certifications", icon: ShieldCheck },
+      { href: "/admin/volunteer-requests", label: "Volunteer Requests", icon: ClipboardList, moduleId: "VOLUNTEER_REQUESTS" },
+      { href: "/admin/certifications", label: "Certifications", icon: ShieldCheck, moduleId: "CERTIFICATIONS" },
     ]
   },
   {
     title: "Operations & Finance",
     items: [
-      { href: "/admin/reports", label: "Reports & Analytics", icon: BarChart3 },
+      { href: "/admin/reports", label: "Reports & Analytics", icon: BarChart3, moduleId: "REPORTS" },
       // AI Capabilities is hidden from navigation until it is ready for admins.
-      { href: "/admin/payments", label: "Payments", icon: CreditCard },
+      { href: "/admin/payments", label: "Payments", icon: CreditCard, moduleId: "PAYMENTS" },
       { href: "/admin/donations", label: "Donations", icon: HeartHandshake },
-      { href: "/admin/notifications", label: "Notifications", icon: Bell },
+      { href: "/admin/notifications", label: "Notifications", icon: Bell, moduleId: "NOTIFICATIONS" },
       { href: "/admin/messages", label: "Contact Messages", icon: Mail },
-      { href: "/admin/news", label: "News & Media", icon: Newspaper },
-      { href: "/admin/cms", label: "Landing Page CMS", icon: LayoutDashboard },
+      { href: "/admin/news", label: "News & Media", icon: Newspaper, moduleId: "NEWS" },
+      { href: "/admin/cms", label: "Landing Page CMS", icon: LayoutDashboard, moduleId: "CMS" },
     ]
   },
   {
     title: "Administration",
     items: [
-      { href: "/admin/user-management", label: "User Management", icon: ShieldCheck },
+      { href: "/admin/user-management", label: "User Management", icon: ShieldCheck, moduleId: "USER_MANAGEMENT" },
       { href: "/admin/workshop-review", label: "Workshop review", icon: ListChecks },
       { href: "/admin/audit", label: "Admin activity", icon: History, superOnly: true },
       { href: "/admin/active-sessions", label: "Active Sessions", icon: UserCheck },
-      { href: "/admin/forms", label: "Form Configuration", icon: ClipboardList },
-      { href: "/admin/membership-plans", label: "Membership Plans", icon: CreditCard },
+      { href: "/admin/forms", label: "Form Configuration", icon: ClipboardList, moduleId: "FORMS" },
+      { href: "/admin/membership-plans", label: "Membership Plans", icon: CreditCard, moduleId: "MEMBERSHIP_PLANS" },
       { href: "/admin/payment-config", label: "Payment Configuration", icon: Landmark },
-      { href: "/admin/settings", label: "Settings", icon: Settings },
+      { href: "/admin/settings", label: "Settings", icon: Settings, moduleId: "SETTINGS" },
       { href: "/status", label: "System Health", icon: Activity },
     ]
   }
@@ -80,9 +82,28 @@ export function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [allowedModules, setAllowedModules] = useState<string[] | null>(null);
 
   useEffect(() => {
     setIsSuperAdmin(getUserScope().isSuperAdmin);
+    let cancelled = false;
+    (async () => {
+      try {
+        const [me, settings] = await Promise.all([
+          api.get("/auth/me"),
+          api.get("/system-settings"),
+        ]);
+        if (cancelled) return;
+        const userId = String(me.data?.id || "");
+        const access = parseModuleAccess(settings.data?.settings?.user_module_access);
+        setAllowedModules(allowedModulesForUser(access, userId));
+      } catch {
+        if (!cancelled) setAllowedModules(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Normalize pathname: strip any leading locale prefix if present and remove trailing slashes
@@ -150,7 +171,11 @@ export function Sidebar() {
             </h4>
             
             <div className="space-y-1">
-              {section.items.filter((item) => !item.superOnly || isSuperAdmin).map((item) => {
+              {section.items.filter((item) => {
+                if (item.superOnly && !isSuperAdmin) return false;
+                if (!allowedModules || !item.moduleId) return true;
+                return allowedModules.includes(item.moduleId);
+              }).map((item) => {
                 const isActive = item.href === "/admin" 
                   ? cleanPath === "/admin"
                   : cleanPath === item.href || cleanPath.startsWith(`${item.href}/`);

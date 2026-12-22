@@ -32,6 +32,9 @@ import RegistrationDateDisplay from "@/components/ui/registration-date-display";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { REGIONS, REGION_MAP_VALUE_TO_ID, GENDER_OPTIONS, ETHIOPIA_LOCATION_DATA, ZONE_WOREDA_DATA, getWoredasForZone } from "@/lib/constants";
+import { useLanguage } from "@/context/LanguageContext";
+import { fieldLabel, fieldPlaceholder, optionLabel } from "@/lib/form-i18n";
+import { fillCopy } from "@/lib/ui-copy";
 
 const ENGAGEMENT_AREAS = [
   "First Aid Service",
@@ -92,8 +95,14 @@ function withVolunteerProfileFields(fields: any[]) {
   return next;
 }
 
+function i18nField(field: any) {
+  if (field?.id === "profession") return { ...field, id: "professional" };
+  return field;
+}
+
 export default function VolunteerJoinPage() {
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [step, setStep] = useState(1); // 1: Personal, 2: Engagement/Skills, 3: Success
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -134,10 +143,10 @@ export default function VolunteerJoinPage() {
       const res = await api.get(`/public/check-phone?phone=${encodeURIComponent(fullPhone)}`);
       if (res.data?.exists) {
         setPhoneExists(true);
-        setError("This phone number is already registered. If you already have an account, please log in.");
+        setError(t.join.phoneRegisteredLogin);
       } else {
         setPhoneExists(false);
-        if (error && error.includes("already registered")) {
+        if (error === t.join.phoneRegisteredLogin) {
           setError("");
         }
       }
@@ -289,7 +298,7 @@ export default function VolunteerJoinPage() {
 
     if (step === 1) {
         if (!formData.phoneNumber) {
-            setError("Phone number is required.");
+            setError(t.join.phoneRequired);
             return;
         }
 
@@ -308,12 +317,12 @@ export default function VolunteerJoinPage() {
         });
 
         if (formData.country !== 'ET' && !formData.internationalAddress) {
-            setError("Please provide your full international address.");
+            setError(t.join.internationalAddressRequired);
             return;
         }
 
         if (missingFields.length > 0) {
-            setError(`Please fill in: ${missingFields.map(f => f.label).join(", ")}`);
+            setError(fillCopy(t.join.pleaseFill, { fields: missingFields.map(f => fieldLabel(i18nField(f), t)).join(", ") }));
             return;
         }
 
@@ -332,13 +341,16 @@ export default function VolunteerJoinPage() {
             const studyVal = studyField ? String(formData[studyField.id] || "").trim() : "";
             // Only require it when the form actually shows a Field of Study input
             if (studyField && !studyVal) {
-                setError(`Please fill in your Field of Study (${studyField?.label || "Educational Background"}) for ${eduVal}.`);
+                setError(fillCopy(t.join.fieldOfStudy, {
+                    label: studyField ? fieldLabel(i18nField(studyField), t) : t.join.educationalBackground,
+                    education: optionLabel(eduVal, t),
+                }));
                 return;
             }
         }
 
         if (formData.password !== formData.confirmPassword) {
-            setError("Passwords do not match.");
+            setError(t.join.passwordsMismatch);
             return;
         }
         setStep(2);
@@ -350,7 +362,7 @@ export default function VolunteerJoinPage() {
         if (formData.leadership === "YES") finalAreas.push("Leadership");
 
         if (finalAreas.length === 0 && (!formData.engagementAreas || formData.engagementAreas.length === 0)) {
-            setError("Please select at least one engagement area.");
+            setError(t.join.engagementRequired);
             return;
         }
 
@@ -442,7 +454,7 @@ export default function VolunteerJoinPage() {
             setStep(3);
         } catch (err: any) {
             console.error(err);
-            setError(err.response?.data?.message || "Something went wrong. Please try again.");
+            setError(err.response?.data?.message || t.join.somethingWrong);
         } finally {
             setLoading(false);
         }
@@ -467,22 +479,22 @@ export default function VolunteerJoinPage() {
             <div className="order-1 flex flex-col space-y-6 lg:sticky lg:top-20">
                 <div className="hidden lg:block space-y-4">
                     <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-red-50 text-[#ED1C24] rounded-full text-[9px] font-black uppercase tracking-[0.2em]">
-                        <Star className="h-2.5 w-2.5 fill-current" /> Join the Mission
+                        <Star className="h-2.5 w-2.5 fill-current" /> {t.join.volunteerBadge}
                     </div>
                     <h1 className="text-6xl font-black text-black leading-[0.8] tracking-tighter">
-                        Become a <br />
-                        <span className="text-[#ED1C24]">Force for Good.</span>
+                        {t.join.becomeForce} <br />
+                        <span className="text-[#ED1C24]">{t.join.forceForGood}</span>
                     </h1>
                     <p className="text-lg text-black/60 font-medium max-w-sm">
-                        Your time and skills can save lives. Join our network of over 6.2 million volunteers across Ethiopia.
+                        {t.join.volunteerLead}
                     </p>
                 </div>
 
                 <div className="hidden lg:block space-y-6 pt-10 border-t border-gray-100">
                     {[
-                        { icon: Heart, text: "Direct Community Impact" },
-                        { icon: Star, text: "Gain Professional Experience" },
-                        { icon: User, text: "Global Humanitarian Network" }
+                        { icon: Heart, text: t.join.communityImpact },
+                        { icon: Star, text: t.join.professionalExperience },
+                        { icon: User, text: t.join.globalNetwork }
                     ].map((item, idx) => (
                         <div key={idx} className="flex items-center gap-4">
                             <div className="h-10 w-10 rounded-xl bg-red-50 flex items-center justify-center shrink-0">
@@ -494,7 +506,7 @@ export default function VolunteerJoinPage() {
                 </div>
 
                 <Button asChild className="w-full lg:max-w-sm h-12 rounded-xl bg-[#ED1C24] text-white font-black hover:bg-black gap-2">
-                    <Link href="/login">Log in <ChevronRight className="h-4 w-4" /></Link>
+                    <Link href={`/${lang}/login`}>{t.join.logIn} <ChevronRight className="h-4 w-4" /></Link>
                 </Button>
             </div>
 
@@ -505,7 +517,7 @@ export default function VolunteerJoinPage() {
             >
         <div className="w-full text-left mb-8"> {/* Increased space below the header block */}
   <h1 className="text-2xl md:text-3xl font-black text-black tracking-normal uppercase leading-none">
-    Volunteer &nbsp; Registration &nbsp; Form
+    {t.join.volunteerFormTitle}
 </h1>
     <div className="mt-3 h-1 w-12 bg-[#ED1C24] rounded-full" /> {/* Added space above the accent line */}
 </div>
@@ -513,8 +525,8 @@ export default function VolunteerJoinPage() {
                     {step === 1 && (
                         <motion.div key="step1" {...stepVariants}>
                             <div className="space-y-0.5 mb-6 text-left">
-                                <h2 className="text-2xl font-black text-black tracking-tighter">Personal Details</h2>
-                                <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">Step 1 of 2</p>
+                                <h2 className="text-2xl font-black text-black tracking-tighter">{t.join.personalDetails}</h2>
+                                <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">{t.join.step1of2}</p>
                             </div>
 
                              <form onSubmit={handleSubmit} className="space-y-6 text-left">
@@ -527,14 +539,14 @@ export default function VolunteerJoinPage() {
                                         className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[#ED1C24] focus:ring-[#ED1C24]"
                                       />
                                       <div className="space-y-0.5">
-                                        <span className="text-xs font-black text-black block">Registering someone else</span>
-                                        <span className="text-[11px] font-medium text-gray-500 block">Enter the volunteer&apos;s details below and optionally include your own phone number as the representative.</span>
+                                        <span className="text-xs font-black text-black block">{t.join.volunteerOnBehalf}</span>
+                                        <span className="text-[11px] font-medium text-gray-500 block">{t.join.volunteerOnBehalfHint}</span>
                                       </div>
                                     </label>
                                     {formData.registerOnBehalf && (
                                       <div className="pt-1 space-y-1.5">
                                         <Label className="text-[9px] font-black uppercase tracking-widest text-black/50 ml-1">
-                                          Your Phone Number (Representative) <span className="text-[#ED1C24] text-xs">*</span>
+                                          {t.join.representativePhone} <span className="text-[#ED1C24] text-xs">*</span>
                                         </Label>
                                         <PhoneNumberInput
                                           countryCode={formData.payerCountry || "ET"}
@@ -564,7 +576,7 @@ export default function VolunteerJoinPage() {
                                               if (field.type === 'tel') {
                                                   return (
                                                       <div key={field.id} className="space-y-1 group md:col-span-1">
-                                                          <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{field.label} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}</Label>
+                                                          <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{fieldLabel(i18nField(field), t)} {field.required && <span className="text-[#ED1C24] text-xs">*</span>}</Label>
                                                           <div className="relative">
                                                               <PhoneNumberInput
                                                                   countryCode={formData.country || "ET"}
@@ -581,20 +593,20 @@ export default function VolunteerJoinPage() {
                                                               />
                                                               {checkingPhone && (
                                                                   <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                                                                      <span className="text-[9px] font-bold text-black/40">Checking...</span>
+                                                                      <span className="text-[9px] font-bold text-black/40">{t.join.checking}</span>
                                                                       <div className="animate-spin rounded-full h-3 w-3 border-2 border-[#ED1C24] border-t-transparent" />
                                                                   </div>
                                                               )}
                                                           </div>
                                                           {phoneExists && (
                                                               <div className="mt-1 flex flex-col gap-1.5 p-2.5 bg-red-50 rounded-lg border border-red-100 text-left">
-                                                                  <span className="text-[10px] font-bold text-[#ED1C24]">This phone number is already registered.</span>
+                                                                  <span className="text-[10px] font-bold text-[#ED1C24]">{t.join.phoneRegistered}</span>
                                                                   <button
                                                                       type="button"
-                                                                      onClick={() => router.push("/login")}
+                                                                      onClick={() => router.push(`/${lang}/login`)}
                                                                       className="text-left text-[9px] font-black text-black hover:text-[#ED1C24] uppercase tracking-wider underline transition-colors"
                                                                   >
-                                                                      Log In to Portal Now
+                                                                      {t.join.loginNow}
                                                                   </button>
                                                               </div>
                                                           )}
@@ -606,7 +618,7 @@ export default function VolunteerJoinPage() {
                                                   return (
                                                       <>
                                                           <div key={`${field.id}-country`} className="space-y-1 group md:col-span-1">
-                                                              <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">Country <span className="text-[#ED1C24] text-xs">*</span></Label>
+                                                              <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.fields.labels.country} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                               <div className="relative">
                                                                   <div className="absolute left-6 top-1/2 -translate-y-1/2 text-black/20 group-focus-within:text-[#ED1C24] transition-colors">
                                                                       <Globe className="h-4 w-4" />
@@ -626,7 +638,7 @@ export default function VolunteerJoinPage() {
                                                           
                                                           {formData.country === 'ET' && (
                                                               <div key={`${field.id}-region`} className="space-y-1 group md:col-span-1">
-                                                                  <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{field.label} {field.required && !isOptionalVolunteerField(field) && <span className="text-red-500">*</span>}</Label>
+                                                                  <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{fieldLabel(i18nField(field), t)} {field.required && !isOptionalVolunteerField(field) && <span className="text-red-500">*</span>}</Label>
                                                                   <div className="relative">
                                                                       <select 
                                                                           id={field.id} 
@@ -635,7 +647,7 @@ export default function VolunteerJoinPage() {
                                                                           value={formData.region}
                                                                           onChange={handleChange}
                                                                       >
-                                                                          <option value="" disabled>{field.placeholder}</option>
+                                                                          <option value="" disabled>{fieldPlaceholder(i18nField(field), t)}</option>
                                                                           {REGIONS.map(r => (
                                                                               <option key={r.value} value={r.value}>{r.name}</option>
                                                                           ))}
@@ -647,7 +659,7 @@ export default function VolunteerJoinPage() {
 
                                                           {formData.country === 'ET' && formData.region && (
                                                               <motion.div key={`${field.id}-zone`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 group md:col-span-1">
-                                                                  <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">Zone <span className="text-[#ED1C24] text-xs">*</span></Label>
+                                                                  <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.fields.labels.zone} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                                   <select 
                                                                       id="zone" 
                                                                       required
@@ -655,7 +667,7 @@ export default function VolunteerJoinPage() {
                                                                       value={formData.zone}
                                                                       onChange={handleChange}
                                                                   >
-                                                                      <option value="">Select Zone</option>
+                                                                      <option value="">{t.fields.placeholders.zone}</option>
                                                                       {zones.map(z => (
                                                                           <option key={z.id} value={z.id}>{z.name}</option>
                                                                       ))}
@@ -666,7 +678,7 @@ export default function VolunteerJoinPage() {
 
                                                           {formData.country === 'ET' && formData.zone && (
                                                               <motion.div key={`${field.id}-woreda`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 group md:col-span-1">
-                                                                  <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">Woreda / Sub-City <span className="text-[#ED1C24] text-xs">*</span></Label>
+                                                                  <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.fields.labels.woreda} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                                   <select 
                                                                       id="woreda" 
                                                                       required
@@ -674,7 +686,7 @@ export default function VolunteerJoinPage() {
                                                                       value={formData.woreda}
                                                                       onChange={handleChange}
                                                                   >
-                                                                      <option value="">Select Woreda</option>
+                                                                      <option value="">{t.fields.placeholders.woreda}</option>
                                                                       {woredas.map(w => (
                                                                           <option key={w.id} value={w.id}>{w.name}</option>
                                                                       ))}
@@ -684,11 +696,11 @@ export default function VolunteerJoinPage() {
 
                                                           {formData.country !== 'ET' && (
                                                               <div key={`${field.id}-intl`} className="space-y-1 group md:col-span-1">
-                                                                  <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">Address <span className="text-[#ED1C24] text-xs">*</span></Label>
+                                                                  <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.fields.labels.internationalAddress} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                                   <Input 
                                                                       id="internationalAddress" 
                                                                       className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black focus:ring-2 focus:ring-[#ED1C24]/10 px-6 transition-all text-xs" 
-                                                                      placeholder="Enter your address" 
+                                                                      placeholder={t.fields.placeholders.internationalAddress} 
                                                                       value={formData.internationalAddress} 
                                                                       onChange={handleChange} 
                                                                       required
@@ -707,7 +719,7 @@ export default function VolunteerJoinPage() {
                                                   return (
                                                       <RegistrationDateDisplay 
                                                           key={field.id} 
-                                                          label={field.label} 
+                                                          label={fieldLabel(i18nField(field), t)} 
                                                           dateStr={formData.registrationDate || new Date().toISOString().split("T")[0]} 
                                                       />
                                                   );
@@ -724,7 +736,7 @@ export default function VolunteerJoinPage() {
                                                   return (
                                                       <div key={field.id} className="space-y-1 group md:col-span-1">
                                                           <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
-                                                              {field.label} {field.required && <span className="text-red-500">*</span>}
+                                                              {fieldLabel(i18nField(field), t)} {field.required && <span className="text-red-500">*</span>}
                                                           </Label>
                                                           <DateOfBirthPicker 
                                                               id={field.id} 
@@ -738,7 +750,7 @@ export default function VolunteerJoinPage() {
 
                                               return (
                                                   <div key={field.id} className="space-y-1 group md:col-span-1">
-                                                      <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{field.label} {field.required && !isOptionalVolunteerField(field) && <span className="text-red-500">*</span>}</Label>
+                                                      <Label htmlFor={field.id} className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{fieldLabel(i18nField(field), t)} {field.required && !isOptionalVolunteerField(field) && <span className="text-red-500">*</span>}</Label>
                                                       <div className="relative">
                                                           {field.type === 'select' ? (
                                                               <select 
@@ -748,7 +760,7 @@ export default function VolunteerJoinPage() {
                                                                   value={formData[field.id] || ""}
                                                                   onChange={handleChange}
                                                               >
-                                                                  <option value="" disabled>{field.placeholder || "Select"}</option>
+                                                                  <option value="" disabled>{fieldPlaceholder(i18nField(field), t) || t.fields.placeholders.select}</option>
                                                                   {(
                                                                       (field.dataSource === 'GENDER' || (field.id || '').toLowerCase() === 'gender')
                                                                           ? GENDER_OPTIONS :
@@ -756,7 +768,7 @@ export default function VolunteerJoinPage() {
                                                                           ? [{ label: "URBAN", value: "URBAN" }, { label: "RURAL", value: "RURAL" }] :
                                                                       (field.options || [])
                                                                   ).map((opt: any, i: number) => (
-                                                                      <option key={i} value={opt.value}>{opt.label}</option>
+                                                                      <option key={i} value={opt.value}>{optionLabel(opt, t)}</option>
                                                                   ))}
                                                               </select>
                                                           ) : (
@@ -765,7 +777,7 @@ export default function VolunteerJoinPage() {
                                                                   type={field.type} 
                                                                   required={field.required} 
                                                                   className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black focus:ring-2 focus:ring-[#ED1C24]/10 px-6 transition-all text-left text-xs" 
-                                                                  placeholder={field.placeholder} 
+                                                                  placeholder={fieldPlaceholder(i18nField(field), t)} 
                                                                   value={formData[field.id] || ""} 
                                                                   onChange={handleChange} 
                                                               />
@@ -792,7 +804,7 @@ export default function VolunteerJoinPage() {
 
                                                   {/* Explicit Password Fields */}
                                                   <div className="space-y-1 group md:col-span-1">
-                                                      <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">Create Password <span className="text-[#ED1C24] text-xs">*</span></Label>
+                                                      <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.join.createPassword} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                       <div className="relative">
                                                           <Input id="password" type={showPassword ? "text" : "password"} required className="h-10 rounded-lg bg-gray-50 border-none font-bold text-black px-6 pr-12 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all text-xs" placeholder="••••••••" value={formData.password} onChange={handleChange} />
                                                           <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-black/20 hover:text-black transition-colors">{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
@@ -800,7 +812,7 @@ export default function VolunteerJoinPage() {
                                                   </div>
 
                                                   <div className="space-y-1 group md:col-span-1">
-                                                      <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">Confirm Password <span className="text-[#ED1C24] text-xs">*</span></Label>
+                                                      <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.join.confirmPassword} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                       <div className="relative">
                                                           <Input id="confirmPassword" type={showConfirmPassword ? "text" : "password"} required className="h-10 rounded-lg bg-gray-50 border-none font-bold text-black px-6 pr-12 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all text-xs" placeholder="••••••••" value={formData.confirmPassword} onChange={handleChange} />
                                                           <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-black/20 hover:text-black transition-colors">{showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
@@ -830,16 +842,16 @@ export default function VolunteerJoinPage() {
                                                                   <div>
                                                                       <div className="flex items-center gap-2">
                                                                           <span className="text-xs font-black uppercase tracking-wider text-black block">
-                                                                              {showMoreDetails ? "Hide Additional Details" : "Add More Details (Optional)"}
+                                                                              {showMoreDetails ? t.join.hideDetails : t.join.addDetails}
                                                                           </span>
                                                                           {!showMoreDetails && optionalFields.some(f => formData[f.id]) && (
                                                                               <span className="text-[9px] font-black uppercase bg-red-100 text-[#ED1C24] px-2 py-0.5 rounded-full">
-                                                                                  Details Entered
+                                                                                  {t.join.detailsEntered}
                                                                               </span>
                                                                           )}
                                                                       </div>
                                                                       <span className="text-[10px] text-gray-500 font-medium">
-                                                                          Occupation, Education, Kebele, Area, Languages, Email &amp; Classifications
+                                                                          {t.join.volunteerOptionalHint}
                                                                       </span>
                                                                   </div>
                                                               </div>
@@ -870,7 +882,7 @@ export default function VolunteerJoinPage() {
                                   </div>
 
                                   {error && <div className="bg-red-50 text-[#ED1C24] p-2 rounded-lg text-[10px] font-bold text-center border border-red-100 italic">{error}</div>}
-                                  <Button type="submit" className="w-full h-12 bg-[#ED1C24] hover:bg-black text-white rounded-xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2">Continue <ChevronRight className="h-4 w-4" /></Button>
+                                  <Button type="submit" className="w-full h-12 bg-[#ED1C24] hover:bg-black text-white rounded-xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2">{t.join.continue} <ChevronRight className="h-4 w-4" /></Button>
                              </form>
                         </motion.div>
                     )}
@@ -878,38 +890,38 @@ export default function VolunteerJoinPage() {
                     {step === 2 && (
                         <motion.div key="step2" {...stepVariants}>
                              <div className="space-y-0.5 mb-6 text-left">
-                                <h2 className="text-2xl font-black text-black tracking-tighter">Engagement & Skills</h2>
-                                <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">Step 2 of 2</p>
+                                <h2 className="text-2xl font-black text-black tracking-tighter">{t.join.engagementTitle}</h2>
+                                <p className="text-black/60 font-black text-[9px] uppercase tracking-widest bg-gray-50 inline-block px-2 py-0.5 rounded-full border border-gray-100">{t.join.step2of2}</p>
                              </div>
 
                              <form onSubmit={handleSubmit} className="space-y-8 text-left">
                                 <div className="space-y-3">
-                                    <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#ED1C24] ml-1">Voluntary Service Engagement Areas <span className="text-red-500">*</span></Label>
+                                    <Label className="text-[10px] font-black uppercase tracking-[0.2em] text-[#ED1C24] ml-1">{t.join.engagementAreas} <span className="text-red-500">*</span></Label>
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                         {ENGAGEMENT_AREAS.map((area) => (
                                             <div key={area} onClick={() => toggleEngagementArea(area)} className={cn("flex items-center gap-2.5 p-3 rounded-xl border transition-all cursor-pointer group", formData.engagementAreas.includes(area) ? "bg-black border-black text-white shadow-md" : "bg-gray-50/50 border-gray-100 text-black/60 hover:border-black/10 hover:bg-white")}>
                                                 <div className={cn("w-4 h-4 rounded flex items-center justify-center border-2 transition-all", formData.engagementAreas.includes(area) ? "border-white bg-white" : "border-gray-200")}>{formData.engagementAreas.includes(area) && <Check className="h-3 w-3 text-black" strokeWidth={4} />}</div>
-                                                <span className="text-[11px] font-bold leading-tight">{area}</span>
+                                                <span className="text-[11px] font-bold leading-tight">{(t.join.engagement as Record<string, string>)[area] || area}</span>
                                             </div>
                                         ))}
                                     </div>
                                     {formData.engagementAreas.includes("Other Services") && (
                                         <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                                             <div className="space-y-1">
-                                                <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1">Please specify your areas of interest</Label>
-                                                <Input id="otherEngagementArea" placeholder="Write your areas of interest..." className="h-10 rounded-lg bg-gray-50 border-none font-bold text-black px-6 focus:ring-2 focus:ring-[#ED1C24]/10 mt-1 text-xs" value={formData.otherEngagementArea} onChange={handleChange} />
+                                                <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1">{t.join.specifyInterest}</Label>
+                                                <Input id="otherEngagementArea" placeholder={t.join.interestPlaceholder} className="h-10 rounded-lg bg-gray-50 border-none font-bold text-black px-6 focus:ring-2 focus:ring-[#ED1C24]/10 mt-1 text-xs" value={formData.otherEngagementArea} onChange={handleChange} />
                                             </div>
                                         </motion.div>
                                     )}
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="space-y-1"><Label htmlFor="skills" className="text-[9px] font-black uppercase tracking-widest ml-1 text-black/40">Key Skills (Optional)</Label><Input id="skills" placeholder="e.g. First Aid, Driving" className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all text-xs" value={formData.skills} onChange={handleChange} /></div>
-                                    <div className="space-y-1"><Label htmlFor="interests" className="text-[9px] font-black uppercase tracking-widest ml-1 text-black/40">Primary Interests (Optional)</Label><Input id="interests" placeholder="e.g. Disaster Relief" className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all text-xs" value={formData.interests} onChange={handleChange} /></div>
+                                    <div className="space-y-1"><Label htmlFor="skills" className="text-[9px] font-black uppercase tracking-widest ml-1 text-black/40">{t.join.keySkills}</Label><Input id="skills" placeholder={t.join.skillsPlaceholder} className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all text-xs" value={formData.skills} onChange={handleChange} /></div>
+                                    <div className="space-y-1"><Label htmlFor="interests" className="text-[9px] font-black uppercase tracking-widest ml-1 text-black/40">{t.join.primaryInterests}</Label><Input id="interests" placeholder={t.join.interestsPlaceholder} className="h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black px-6 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all text-xs" value={formData.interests} onChange={handleChange} /></div>
                                 </div>
                                 {error && <div className="bg-red-50 text-[#ED1C24] p-3 rounded-xl text-xs font-bold text-center border border-red-100 italic">{error}</div>}
                                 <div className="flex gap-3 pt-1">
-                                    <Button type="button" variant="ghost" className="h-12 rounded-xl font-black px-6 text-black/40 hover:text-black text-sm" onClick={() => setStep(1)} disabled={loading}>Back</Button>
-                                    <Button type="submit" className="flex-1 h-12 bg-[#ED1C24] hover:bg-black text-white rounded-xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2" disabled={loading}>{loading ? "Processing..." : "Join the Red Cross"} <CheckCircle className="h-4 w-4 ml-1" /></Button>
+                                    <Button type="button" variant="ghost" className="h-12 rounded-xl font-black px-6 text-black/40 hover:text-black text-sm" onClick={() => setStep(1)} disabled={loading}>{t.join.back}</Button>
+                                    <Button type="submit" className="flex-1 h-12 bg-[#ED1C24] hover:bg-black text-white rounded-xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2" disabled={loading}>{loading ? t.join.processing : t.join.joinRedCross} <CheckCircle className="h-4 w-4 ml-1" /></Button>
                                  </div>
                              </form>
                         </motion.div>
@@ -918,16 +930,16 @@ export default function VolunteerJoinPage() {
                     {step === 3 && (
                         <motion.div key="step3" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-8 space-y-6">
                             <div className="mx-auto h-20 w-20 bg-green-50 rounded-[32px] flex items-center justify-center shadow-inner relative"><CheckCircle className="h-10 w-10 text-green-500" strokeWidth={3} /><div className="absolute -inset-2 rounded-[36px] border-2 border-green-100 animate-ping opacity-20" /></div>
-                            <div className="space-y-3"><h2 className="text-3xl font-black text-black tracking-tighter">Welcome home.</h2><p className="text-black/60 font-medium text-base leading-relaxed max-w-sm mx-auto">Your humanitarian journey has officially begun! You can now log into your portal dashboard to upload your profile photo and view your digital ID.</p></div>
+                            <div className="space-y-3"><h2 className="text-3xl font-black text-black tracking-tighter">{t.join.welcomeVolunteer}</h2><p className="text-black/60 font-medium text-base leading-relaxed max-w-sm mx-auto">{t.join.volunteerSuccess}</p></div>
                             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
-                              <Link href="/dashboard">
+                              <Link href={`/${lang}/dashboard`}>
                                 <Button className="h-14 bg-[#ED1C24] hover:bg-black text-white rounded-2xl px-8 text-base font-black shadow-xl shadow-red-500/20 transition-all flex items-center justify-center gap-2">
-                                  Go to Portal Dashboard <ChevronRight className="h-5 w-5" />
+                                  {t.join.goToDashboard} <ChevronRight className="h-5 w-5" />
                                 </Button>
                               </Link>
-                              <Link href="/home">
+                              <Link href={`/${lang}/home`}>
                                 <Button variant="outline" className="h-14 border-gray-200 hover:bg-gray-50 text-black rounded-2xl px-8 text-base font-black transition-all">
-                                  Back to Home
+                                  {t.join.backToHome}
                                 </Button>
                               </Link>
                             </div>
@@ -939,7 +951,7 @@ export default function VolunteerJoinPage() {
        </main>
 
        <footer className="relative z-10 px-6 py-10 text-center border-t border-gray-50 mt-10">
-            <p className="text-[10px] font-black text-black/20 uppercase tracking-[0.4em]"> Ethiopian Red Cross Society · Alleviating Human Suffering Since 1935 </p>
+            <p className="text-[10px] font-black text-black/20 uppercase tracking-[0.4em]"> {t.join.footer} </p>
        </footer>
     </div>
   );

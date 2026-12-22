@@ -36,7 +36,8 @@ import {
   ContactMessage, 
   getStoredMessages, 
   updateMessageStatus, 
-  deleteStoredMessage 
+  deleteStoredMessage,
+  saveStoredReply,
 } from "@/lib/contact-messages";
 
 export default function AdminMessagesPage() {
@@ -62,17 +63,15 @@ export default function AdminMessagesPage() {
   const fetchMessages = async () => {
     setLoading(true);
     try {
-      // Try API first
       const res = await api.get("/contact");
       if (res.data && Array.isArray(res.data.messages)) {
         setMessages(res.data.messages);
         return;
       }
+      setMessages(getStoredMessages());
     } catch (err) {
-      // Fallback to local storage if API route is not active
+      setMessages(getStoredMessages());
     } finally {
-      const stored = getStoredMessages();
-      setMessages(stored);
       setLoading(false);
     }
   };
@@ -102,14 +101,20 @@ export default function AdminMessagesPage() {
 
     setIsSendingReply(true);
     try {
-      await api.post("/contact/reply", {
-        message_id: selectedMessage.id,
-        reply_text: replyText.trim()
-      }).catch(() => {
-        // Fallback gracefully if gateway is unreachable
-      });
+      const reply = replyText.trim();
+      try {
+        await api.post("/contact/reply", {
+          message_id: selectedMessage.id,
+          reply_text: reply
+        });
+        await fetchMessages();
+        setSelectedMessage((current) => current ? { ...current, status: "RESOLVED", reply_text: reply, replied_at: new Date().toISOString() } : current);
+      } catch {
+        const updated = saveStoredReply(selectedMessage.id, reply);
+        setMessages(updated);
+        setSelectedMessage(updated.find((msg) => msg.id === selectedMessage.id) || null);
+      }
 
-      handleStatusChange(selectedMessage.id, "RESOLVED");
       toast.success(`Reply dispatched to ${selectedMessage.email}`, {
         description: "Official dispatch confirmed and marked as Resolved."
       });
@@ -312,6 +317,9 @@ export default function AdminMessagesPage() {
                     <div className="space-y-1">
                       <div className="text-sm font-black text-gray-900 truncate">{msg.subject}</div>
                       <p className="text-xs text-gray-500 font-medium line-clamp-1">{msg.message}</p>
+                      {msg.reply_text && (
+                        <p className="text-xs text-emerald-700 font-medium line-clamp-1">Reply: {msg.reply_text}</p>
+                      )}
                     </div>
                   </TableCell>
 
@@ -416,6 +424,18 @@ export default function AdminMessagesPage() {
                 {selectedMessage.message}
               </div>
             </div>
+
+            {selectedMessage.reply_text && (
+              <div className="space-y-2">
+                <div className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Admin reply</div>
+                <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-6 text-sm font-medium text-gray-800 leading-relaxed whitespace-pre-wrap">
+                  {selectedMessage.reply_text}
+                </div>
+                {selectedMessage.replied_at && (
+                  <p className="text-xs font-medium text-gray-400">Replied on {formatDate(selectedMessage.replied_at)}</p>
+                )}
+              </div>
+            )}
 
             {/* Quick Email Reply Form */}
             <form onSubmit={handleSendReply} className="space-y-3 pt-2 border-t border-gray-100">

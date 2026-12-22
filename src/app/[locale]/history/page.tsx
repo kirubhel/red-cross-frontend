@@ -16,6 +16,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import Header from "@/components/layout/Header";
 
 const milestones = [
   {
@@ -110,31 +111,7 @@ export default function HistoryPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
-      {/* Dynamic Header / Navigation */}
-      <header className="bg-white/80 backdrop-blur-md border-b border-gray-100 sticky top-0 z-50 transition-all">
-        <div className="container mx-auto px-6 h-20 flex items-center justify-between">
-          <Link href="/home" className="flex items-center gap-3 group">
-            <div className="relative overflow-hidden rounded-lg">
-              <Image 
-                src="/logo.png" 
-                alt="ERCS Logo" 
-                width={40} 
-                height={40} 
-                className="object-contain transition-transform duration-500 group-hover:scale-110" 
-                unoptimized
-              />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-black text-black leading-none tracking-tight">ERCS</span>
-              <span className="text-[10px] font-bold text-[#ED1C24] uppercase tracking-[0.2em]">Ethiopia</span>
-            </div>
-          </Link>
-          <Link href="/home" className="text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-all flex items-center gap-2 group">
-            <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" /> 
-            {lang === 'en' ? 'Back to Home' : lang === 'am' ? 'ወደ ዋናው ገጽ' : 'Gara Manaa'}
-          </Link>
-        </div>
-      </header>
+      <Header showBackToHome={true} />
 
       {/* Hero Banner Section */}
       <section className="bg-slate-950 text-white py-32 relative overflow-hidden">

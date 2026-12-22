@@ -22,10 +22,11 @@ import { Button } from "@/components/ui/button";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "@/context/LanguageContext";
+import Header from "@/components/layout/Header";
 
 export default function NewsDetailPage() {
   const { id } = useParams();
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
   
   const [article, setArticle] = useState<any>(null);
   const [recentArticles, setRecentArticles] = useState<any[]>([]);
@@ -47,14 +48,14 @@ export default function NewsDetailPage() {
             const filtered = res.data.articles.filter((art: any) => String(art.id) !== String(id));
             setRecentArticles(filtered.slice(0, 3));
           } else {
-            setError("Article not found");
+            setError(t.newsPage.articleNotFound);
           }
         } else {
-          setError("Failed to retrieve articles");
+          setError(t.newsPage.articleMissing);
         }
       } catch (err) {
         console.error("Error fetching news details:", err);
-        setError("Error loading article details. Please check your connection.");
+        setError(t.newsPage.articleMissing);
       } finally {
         setLoading(false);
       }
@@ -128,10 +129,10 @@ export default function NewsDetailPage() {
       <div className="min-h-screen bg-gray-50 flex flex-col justify-between">
         <header className="bg-white border-b border-gray-100 h-20 flex items-center px-6">
           <div className="container mx-auto flex items-center justify-between">
-            <Link href="/home" className="flex items-center gap-3">
+            <Link href={`/${lang}/home`} className="flex items-center gap-3">
               <span className="text-xl font-bold text-black">ERCS</span>
             </Link>
-            <Link href="/news" className="text-sm font-bold text-black">Back to News</Link>
+            <Link href={`/${lang}/news`} className="text-sm font-bold text-black">{t.newsPage.backToNews}</Link>
           </div>
         </header>
         <div className="flex-grow flex flex-col items-center justify-center py-20 px-6 text-center max-w-md mx-auto">
@@ -139,20 +140,20 @@ export default function NewsDetailPage() {
             <Newspaper className="h-8 w-8" />
           </div>
           <h2 className="text-3xl font-black text-black tracking-tight mb-4">
-            {error || "Article Not Found"}
+            {error || t.newsPage.articleNotFound}
           </h2>
           <p className="text-gray-500 font-medium mb-8">
-            The news article you are looking for might have been unpublished, deleted, or you might have a temporary network issue.
+            {t.newsPage.articleMissing}
           </p>
           <div className="flex gap-4">
-            <Link href="/news">
+            <Link href={`/${lang}/news`}>
               <Button className="bg-[#ED1C24] hover:bg-black text-white rounded-xl px-6 h-12 font-bold cursor-pointer transition-colors shadow-lg shadow-red-500/10">
-                Back to News
+                {t.newsPage.backToNews}
               </Button>
             </Link>
-            <Link href="/home">
+            <Link href={`/${lang}/home`}>
               <Button variant="outline" className="border-gray-200 rounded-xl px-6 h-12 font-bold cursor-pointer hover:bg-gray-50">
-                Go Home
+                {t.newsPage.goHome}
               </Button>
             </Link>
           </div>
@@ -172,31 +173,7 @@ export default function NewsDetailPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
-      {/* Header */}
-      <header className="bg-white/80 backdrop-blur-md border-b border-gray-100 sticky top-0 z-50 transition-all">
-        <div className="container mx-auto px-6 h-20 flex items-center justify-between">
-          <Link href="/home" className="flex items-center gap-3 group">
-            <div className="relative overflow-hidden rounded-lg">
-              <Image 
-                src="/logo.png" 
-                alt="ERCS Logo" 
-                width={40} 
-                height={40} 
-                className="object-contain transition-transform duration-500 group-hover:scale-110" 
-                unoptimized
-              />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-black text-black leading-none tracking-tight">ERCS</span>
-              <span className="text-[10px] font-bold text-[#ED1C24] uppercase tracking-[0.2em]">{lang === 'en' ? 'Ethiopia' : 'ኢትዮጵያ'}</span>
-            </div>
-          </Link>
-          <Link href="/news" className="text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-all flex items-center gap-2 group">
-            <ArrowLeft className="h-4 w-4 group-hover:-translate-x-1 transition-transform" /> 
-            Back to News
-          </Link>
-        </div>
-      </header>
+      <Header showBackToHome={true} />
 
       {/* Hero Banner Section */}
       <section className="bg-slate-950 text-white py-24 relative overflow-hidden">
@@ -220,7 +197,7 @@ export default function NewsDetailPage() {
             </span>
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-white/5 border border-white/10 rounded-xl text-[10px] font-bold text-white/70">
               <Clock className="w-3.5 h-3.5" />
-              <span>4 Min Read</span>
+              <span>{t.newsPage.minRead}</span>
             </div>
           </div>
           
@@ -248,7 +225,7 @@ export default function NewsDetailPage() {
           {/* Share and action buttons (Left column) */}
           <aside className="lg:col-span-3 flex lg:flex-col items-center lg:items-start justify-between lg:justify-start gap-6 border-b lg:border-b-0 lg:border-r border-gray-100 pb-8 lg:pb-0 lg:pr-8 sticky top-28">
             <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-widest text-black/40 mb-2 hidden lg:inline-block">Share Article</span>
+              <span className="text-[10px] font-black uppercase tracking-widest text-black/40 mb-2 hidden lg:inline-block">{t.newsPage.shareArticle}</span>
               <div className="flex gap-2">
                 <button onClick={handleShare} className="h-10 w-10 rounded-xl bg-white hover:bg-black text-black hover:text-white border border-gray-100 flex items-center justify-center transition-all shadow-sm hover:shadow-lg cursor-pointer">
                   <Share2 className="h-4 w-4" />
@@ -307,9 +284,9 @@ export default function NewsDetailPage() {
             </div>
             
             <div className="pt-12 border-t border-gray-100 flex items-center justify-between">
-              <Link href="/news">
+              <Link href={`/${lang}/news`}>
                 <Button variant="ghost" className="hover:bg-gray-100 font-bold flex items-center gap-2 rounded-xl h-11 px-5 cursor-pointer">
-                  <ArrowLeft className="h-4 w-4" /> Back to All Stories
+                  <ArrowLeft className="h-4 w-4" /> {t.newsPage.backToStories}
                 </Button>
               </Link>
               <div className="flex items-center gap-2">
@@ -327,17 +304,17 @@ export default function NewsDetailPage() {
           <div className="container mx-auto px-6 max-w-5xl space-y-12">
             <div className="flex justify-between items-end">
               <div className="space-y-2">
-                <span className="text-xs font-black tracking-widest text-[#ED1C24] uppercase">RECOMMENDED</span>
-                <h3 className="text-3xl font-black text-black tracking-tight">More Stories & Updates</h3>
+                <span className="text-xs font-black tracking-widest text-[#ED1C24] uppercase">{t.newsPage.recommended}</span>
+                <h3 className="text-3xl font-black text-black tracking-tight">{t.newsPage.moreStories}</h3>
               </div>
-              <Link href="/news" className="text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-colors">
-                View All
+              <Link href={`/${lang}/news`} className="text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-colors">
+                {t.newsPage.viewAll}
               </Link>
             </div>
 
             <div className="grid md:grid-cols-3 gap-8">
               {recentArticles.map((post) => (
-                <Link href={`/news/${post.id}`} key={post.id} className="group flex flex-col space-y-4">
+                <Link href={`/${lang}/news/${post.id}`} key={post.id} className="group flex flex-col space-y-4">
                   <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-gray-50 border border-gray-100 shadow-sm">
                     <Image 
                       src={getCleanImageUrl(post.thumbnail_url)} 

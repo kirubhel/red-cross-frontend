@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { ElectronicReceiptModal, ReceiptData } from "@/components/payment/ElectronicReceiptModal";
 import PostPaymentFlow from "@/components/payment/PostPaymentFlow";
 import api from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
+import Header from "@/components/layout/Header";
 
 type CheckState = "checking" | "paid" | "pending" | "failed" | "notfound";
 
@@ -31,6 +33,7 @@ const CHECK_FOR_MS = 60000;
 
 function PaymentDetails() {
   const searchParams = useSearchParams();
+  const { lang, t } = useLanguage();
   
   const [amount, setAmount] = useState("0");
   const [currency, setCurrency] = useState("ETB");
@@ -40,7 +43,7 @@ function PaymentDetails() {
   const [purpose, setPurpose] = useState("");
   const [memberId, setMemberId] = useState("");
   const [checkRound, setCheckRound] = useState(0);
-  const [firstName, setFirstName] = useState("Contributor");
+  const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isPostPaymentOpen, setIsPostPaymentOpen] = useState(false);
@@ -80,6 +83,11 @@ function PaymentDetails() {
         if (d.currency) setCurrency(d.currency);
         if (d.purpose) setPurpose(d.purpose);
         if (d.ercs_id) setMemberId(d.ercs_id);
+        if (d.payer_name) {
+          const parts = String(d.payer_name).trim().split(/\s+/);
+          setFirstName(parts[0] || "Anonymous");
+          setLastName(parts.slice(1).join(" "));
+        }
         if (d.status === "SUCCESS") next = "paid";
         else if (d.status === "FAILED") next = "failed";
       } catch (err: any) {
@@ -118,7 +126,11 @@ function PaymentDetails() {
   const receiptData: ReceiptData = {
     id: txRef,
     invoiceNumber: `INV-${txRef.slice(0, 10).toUpperCase()}`,
-    payerName: `${firstName} ${lastName}`.trim() || "ERCS Contributor",
+    payerName: (() => {
+      const name = `${firstName} ${lastName}`.trim();
+      if (!name || /^anonymous(\s+donor)?$/i.test(name) || name === "Contributor") return t.payment.anonymous;
+      return name;
+    })(),
     payerEmail: email,
     ercsId: memberId || undefined,
     amount: parseFloat(amount) || 0,
@@ -138,10 +150,10 @@ function PaymentDetails() {
 
   if (check !== "paid") {
     const copy: Record<Exclude<CheckState, "paid">, { title: string; body: string }> = {
-      checking: { title: "Confirming your payment…", body: "Please keep this page open while we confirm with ArifPay." },
-      pending: { title: "We're still confirming your payment", body: "This can take a few minutes. If you were charged, you'll get an SMS as soon as it is confirmed. You can check again below." },
-      failed: { title: "The payment was not completed", body: "You have not been charged for this attempt. You can go back and try again." },
-      notfound: { title: "We couldn't find this payment", body: "The payment link may be incomplete. If you were charged, please contact support with your receipt from ArifPay." },
+      checking: { title: t.payment.checking, body: t.payment.checking },
+      pending: { title: t.payment.pending, body: t.payment.pending },
+      failed: { title: t.payment.failed, body: t.payment.failed },
+      notfound: { title: t.payment.notfound, body: t.payment.notfound },
     };
     const c = copy[check];
     return (
@@ -154,12 +166,12 @@ function PaymentDetails() {
           <p className="text-gray-500 text-sm font-medium leading-relaxed max-w-md mx-auto">{c.body}</p>
           {check === "pending" ? (
             <Button onClick={() => setCheckRound((n) => n + 1)} className="bg-black hover:bg-[#ED1C24] text-white rounded-2xl px-8 h-12 font-black uppercase text-xs tracking-widest">
-              Check again
+              {t.payment.pending}
             </Button>
           ) : null}
           {check === "failed" || check === "notfound" ? (
-            <Link href="/home" className="inline-block text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-colors">
-              Back to Home
+            <Link href={`/${lang}/home`} className="inline-block text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-colors">
+              {t.payment.backHome}
             </Link>
           ) : null}
         </div>
@@ -196,7 +208,7 @@ function PaymentDetails() {
                 የኢትዮጵያ ቀይ መስቀል ማህበር
               </p>
               <p className="text-[10px] font-semibold text-gray-400 mt-0.5">
-                Official Electronic Payment Receipt
+                {t.payment.receiptTitle}
               </p>
             </div>
           </div>
@@ -220,15 +232,15 @@ function PaymentDetails() {
 
           <div className="space-y-2">
             <span className="text-xs font-black tracking-[0.2em] text-emerald-600 uppercase bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100 inline-block">
-              PAYMENT COMPLETED SUCCESSFULLY
+              {t.payment.completed}
             </span>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-black tracking-tight leading-none pt-1">
-              {isOrgRequest ? "Payment Received" : "Thank You for Your Support!"}
+              {isOrgRequest ? t.payment.paymentReceived : t.payment.thankYou}
             </h2>
             <p className="text-gray-500 text-xs sm:text-sm font-medium leading-relaxed max-w-md mx-auto">
               {isOrgRequest
-                ? "Your payment for the volunteer request is confirmed. Volunteers are being assigned to your request now; open your partner portal to see them."
-                : <>{isMembership ? "Welcome to the Ethiopian Red Cross Society. We've sent your Member ID to your phone by SMS. " : ""}Your contribution fuels emergency relief, medical supplies, WASH programs, and volunteer mobilization across Ethiopia.</>}
+                ? t.payment.orgBody
+                : <>{isMembership ? t.payment.membershipWelcome : ""}{t.payment.contributionBody}</>}
             </p>
           </div>
 
@@ -247,23 +259,23 @@ function PaymentDetails() {
             </div>
 
             <div className="flex justify-between items-center pb-3 border-b border-gray-200/50">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Contributor</span>
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.payment.contributor}</span>
               <span className="text-sm font-black text-black flex items-center gap-1.5">
                 <User className="h-3.5 w-3.5 text-gray-400" />
-                {firstName} {lastName}
+                {`${firstName} ${lastName}`.trim() || t.payment.anonymous}
               </span>
             </div>
 
             {isMembership && memberId ? (
               <div className="flex justify-between items-center pb-3 border-b border-gray-200/50">
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Your Member ID</span>
+                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.payment.memberId}</span>
                 <span className="text-sm font-mono font-black text-[#ED1C24]">{memberId}</span>
               </div>
             ) : null}
 
             {email ? (
             <div className="flex justify-between items-center pb-3 border-b border-gray-200/50">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Email</span>
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.payment.email}</span>
               <span className="text-sm font-bold text-black flex items-center gap-1.5">
                 <Mail className="h-3.5 w-3.5 text-gray-400" />
                 {email}
@@ -272,7 +284,7 @@ function PaymentDetails() {
             ) : null}
 
             <div className="flex justify-between items-center pb-3 border-b border-gray-200/50">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Transaction Reference</span>
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.payment.txRef}</span>
               <span className="text-xs font-mono font-black text-slate-800 flex items-center gap-1.5 break-all">
                 <Hash className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                 {txRef}
@@ -280,14 +292,14 @@ function PaymentDetails() {
             </div>
 
             <div className="flex justify-between items-center pb-3 border-b border-gray-200/50">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Payment Channel</span>
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.payment.channel}</span>
               <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200">
-                ArifPay Verified
+                {t.payment.verified}
               </span>
             </div>
 
             <div className="flex justify-between items-center pb-3 border-b border-gray-200/50">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Date</span>
+              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{t.payment.date}</span>
               <span className="text-sm font-bold text-black flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-gray-400" />
                 {new Date().toLocaleDateString(undefined, { dateStyle: "medium" })}
@@ -295,7 +307,7 @@ function PaymentDetails() {
             </div>
 
             <div className="flex justify-between items-center pt-2">
-              <span className="text-xs font-black text-[#ED1C24] uppercase tracking-wider">{isOrgRequest ? "Total Paid" : "Total Contribution"}</span>
+              <span className="text-xs font-black text-[#ED1C24] uppercase tracking-wider">{isOrgRequest ? t.payment.totalPaid : t.payment.totalContribution}</span>
               <span className="text-2xl font-black text-black flex items-center gap-1">
                 <span className="text-xs font-bold text-gray-400">{currency}</span>
                 {parseFloat(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -305,10 +317,10 @@ function PaymentDetails() {
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2 print:hidden">
-            <Link href={isOrgRequest ? "/organization/portal" : "/dashboard"} className="w-full sm:w-auto">
+            <Link href={isOrgRequest ? `/${lang}/organization/portal` : `/${lang}/dashboard`} className="w-full sm:w-auto">
               <Button 
                 className="w-full sm:w-auto bg-black hover:bg-[#ED1C24] text-white rounded-2xl px-8 h-13 font-black uppercase text-xs tracking-widest shadow-xl shadow-black/10 flex items-center justify-center gap-2 group transition"
-              >  Back to Portal
+              >  {t.payment.backToPortal}
                 <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
               </Button>
             </Link>
@@ -319,13 +331,13 @@ function PaymentDetails() {
               className="w-full sm:w-auto border-gray-200 hover:border-[#ED1C24] rounded-2xl px-7 h-13 font-black uppercase text-xs tracking-widest cursor-pointer hover:bg-red-50/50 hover:text-[#ED1C24] flex items-center justify-center gap-2 transition"
             >
               <FileText className="h-4 w-4 text-[#ED1C24]" />
-              Official Receipt
+              {t.payment.officialReceipt}
             </Button>
           </div>
 
           <div className="flex items-center justify-center gap-2 pt-4 text-xs font-bold text-gray-400 border-t border-gray-100">
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            <span>Secure Ethiopian Red Cross Society Contribution Verification</span>
+            <span>{t.payment.secureNote}</span>
           </div>
         </motion.div>
       </main>
@@ -353,28 +365,9 @@ export default function PaymentSuccessPage() {
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-green-500/5 rounded-full blur-[120px] -translate-y-1/2 translate-x-1/2 -z-10 print:hidden" />
       <div className="absolute bottom-0 left-0 w-[400px] h-[400px] bg-red-500/5 rounded-full blur-[100px] translate-y-1/2 -translate-x-1/2 -z-10 print:hidden" />
 
-      {/* Header */}
-      <header className="bg-white/80 backdrop-blur-md border-b border-gray-100 sticky top-0 z-50 print:hidden">
-        <div className="container mx-auto px-6 h-20 flex items-center justify-between">
-          <Link href="/home" className="flex items-center gap-3">
-            <Image 
-              src="/logo.png" 
-              alt="ERCS Logo" 
-              width={40} 
-              height={40} 
-              className="object-contain" 
-              unoptimized
-            />
-            <div className="flex flex-col">
-              <span className="text-xl font-black text-black leading-none tracking-tight">ERCS</span>
-              <span className="text-[10px] font-bold text-[#ED1C24] uppercase tracking-[0.2em]">Ethiopia</span>
-            </div>
-          </Link>
-          <Link href="/home" className="text-xs font-black uppercase tracking-widest text-black hover:text-[#ED1C24] transition-colors">
-            Back to Home
-          </Link>
-        </div>
-      </header>
+      <div className="print:hidden">
+        <Header showBackToHome={true} />
+      </div>
 
       <Suspense fallback={<div className="flex-grow flex items-center justify-center"><div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div></div>}>
         <PaymentDetails />

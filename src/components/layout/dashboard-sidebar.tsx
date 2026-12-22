@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
 import { useLanguage } from "@/context/LanguageContext";
+import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
 
 export function DashboardSidebar({
   mobileOpen = false,
@@ -133,7 +134,7 @@ export function DashboardSidebar({
          <button
            type="button"
            onClick={() => setCollapsedPref(!collapsedPref)}
-           aria-label={isCollapsed ? "Expand menu" : "Collapse menu"}
+           aria-label={isCollapsed ? t.dashboard.expandMenu : t.dashboard.collapseMenu}
            aria-expanded={!isCollapsed}
            aria-controls="member-sidebar"
            className={cn(
@@ -146,7 +147,7 @@ export function DashboardSidebar({
          <button
            type="button"
            onClick={onClose}
-           aria-label="Close menu"
+           aria-label={t.dashboard.closeMenu}
            className="lg:hidden absolute top-1/2 -translate-y-1/2 right-4 flex items-center justify-center h-11 w-11 text-gray-500 rounded-xl hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-[#ED1C24]"
          >
            <X className="h-5 w-5" />
@@ -207,11 +208,17 @@ export function DashboardSidebar({
           </div>
           {!isCollapsed && (
             <div className="flex flex-col overflow-hidden">
-               <span className="text-xs font-black text-gray-900 truncate">{user?.name || "Loading..."}</span>
+               <span className="text-xs font-black text-gray-900 truncate">{user?.name || t.dashboard.loading}</span>
                <span className="text-[9px] font-bold text-[#ED1C24] uppercase tracking-widest truncate">{user?.role}</span>
             </div>
           )}
         </div>
+
+        {!isCollapsed && (
+          <div className="px-1 pb-1">
+            <LanguageSwitcher />
+          </div>
+        )}
 
         <button 
           onClick={handleLogout}

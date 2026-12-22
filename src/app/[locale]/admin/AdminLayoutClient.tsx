@@ -3,10 +3,12 @@
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useLocale } from "next-intl";
+import { usePathname, useRouter } from "@/i18n/routing";
 import { Sidebar } from "@/components/layout/sidebar";
 import { toast } from "sonner";
 import { AiChatWidget } from "@/components/admin/AiChatWidget";
 import api from "@/lib/api";
+import { allowedModulesForUser, firstAllowedHref, moduleIdForPath, parseModuleAccess } from "@/lib/module-access";
 import { 
   Bell, 
   Search, 
@@ -27,6 +29,8 @@ export default function AdminLayoutClient({
 }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const locale = useLocale();
+  const pathname = usePathname();
+  const router = useRouter();
   const [pendingOrgs, setPendingOrgs] = useState<any[]>([]);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
@@ -40,6 +44,32 @@ export default function AdminLayoutClient({
       scope: scope.scopeBadgeScope,
     });
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [me, settings] = await Promise.all([
+          api.get("/auth/me"),
+          api.get("/system-settings"),
+        ]);
+        if (cancelled) return;
+        const allowed = allowedModulesForUser(
+          parseModuleAccess(settings.data?.settings?.user_module_access),
+          String(me.data?.id || "")
+        );
+        const moduleId = moduleIdForPath(pathname || "");
+        if (allowed && moduleId && !allowed.includes(moduleId)) {
+          router.replace(firstAllowedHref(allowed));
+        }
+      } catch {
+        // Keep the current page if module access cannot be loaded.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, router]);
 
   useEffect(() => {
     const fetchPendingItems = async () => {

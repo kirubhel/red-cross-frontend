@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Eye, EyeOff, KeyRound } from "lucide-react";
 import Header from "@/components/layout/Header";
 import api from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "REGIONAL_ADMIN", "ZONE_ADMIN", "ZONAL_ADMIN", "WOREDA_ADMIN", "BRANCH_OFFICER"];
 
@@ -21,6 +22,7 @@ function homeForRole(role: string) {
 // First-login screen for accounts an admin created with a temporary password.
 export default function ChangePasswordPage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -35,9 +37,9 @@ export default function ChangePasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (newPassword.length < 8) return setError("New password must be at least 8 characters.");
-    if (newPassword === oldPassword) return setError("New password must be different from the temporary one.");
-    if (newPassword !== confirmPassword) return setError("The new passwords do not match.");
+    if (newPassword.length < 8) return setError(t.changePassword.min);
+    if (newPassword === oldPassword) return setError(t.changePassword.different);
+    if (newPassword !== confirmPassword) return setError(t.changePassword.mismatch);
 
     setLoading(true);
     try {
@@ -46,7 +48,7 @@ export default function ChangePasswordPage() {
     } catch (err: any) {
       const data = err.response?.data;
       const msg = typeof data === "string" ? data : data?.message || "";
-      setError(/incorrect/i.test(msg) ? "The temporary password is incorrect." : msg || "Could not change the password. Please try again.");
+      setError(/incorrect/i.test(msg) ? t.changePassword.incorrect : msg || t.changePassword.failed);
     } finally {
       setLoading(false);
     }
@@ -64,18 +66,18 @@ export default function ChangePasswordPage() {
               <KeyRound className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-black text-gray-900">Set your password</h1>
+              <h1 className="text-xl font-black text-gray-900">{t.changePassword.title}</h1>
               <p className="text-sm text-gray-500">
-                Your account was created with a temporary password. Choose your own to continue.
+                {t.changePassword.subtitle}
               </p>
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {[
-              { id: "old", label: "Temporary password (from the SMS)", value: oldPassword, set: setOldPassword, auto: "current-password" },
-              { id: "new", label: "New password", value: newPassword, set: setNewPassword, auto: "new-password" },
-              { id: "confirm", label: "Confirm new password", value: confirmPassword, set: setConfirmPassword, auto: "new-password" },
+              { id: "old", label: t.changePassword.current, value: oldPassword, set: setOldPassword, auto: "current-password" },
+              { id: "new", label: t.changePassword.next, value: newPassword, set: setNewPassword, auto: "new-password" },
+              { id: "confirm", label: t.changePassword.confirm, value: confirmPassword, set: setConfirmPassword, auto: "new-password" },
             ].map((f) => (
               <div key={f.id} className="space-y-1.5">
                 <Label htmlFor={f.id} className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
@@ -95,7 +97,7 @@ export default function ChangePasswordPage() {
                     <button
                       type="button"
                       onClick={() => setShow(!show)}
-                      aria-label={show ? "Hide passwords" : "Show passwords"}
+                      aria-label={show ? t.auth.hidePassword : t.auth.showPassword}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-black"
                     >
                       {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -116,7 +118,7 @@ export default function ChangePasswordPage() {
               disabled={loading}
               className="h-11 w-full rounded-xl bg-[#ED1C24] font-bold text-white hover:bg-[#c8161d]"
             >
-              {loading ? "Saving..." : "Save new password"}
+              {loading ? t.changePassword.saving : t.changePassword.submit}
             </Button>
           </form>
         </div>

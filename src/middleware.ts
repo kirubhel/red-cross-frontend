@@ -1,10 +1,22 @@
 import createMiddleware from 'next-intl/middleware';
 import {routing} from './i18n/routing';
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 
 const handleI18nRouting = createMiddleware(routing);
+const LOCALES = new Set(['en', 'am', 'om']);
 
 export default function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const firstSegment = pathname.split('/')[1] || '';
+  const cookieLocale = request.cookies.get('NEXT_LOCALE')?.value;
+
+  // Unprefixed links such as /dashboard must keep the language the user chose.
+  if (!LOCALES.has(firstSegment) && cookieLocale && LOCALES.has(cookieLocale)) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname === '/' ? `/${cookieLocale}` : `/${cookieLocale}${pathname}`;
+    return NextResponse.redirect(url);
+  }
+
   const response = handleI18nRouting(request);
 
   // Security Headers to prevent ClickJacking and UI redressing

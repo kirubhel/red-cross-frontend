@@ -14,6 +14,11 @@ const LanguageContext = createContext<LanguageContextType | undefined>(undefined
 
 const SUPPORTED_LOCALES: Language[] = ['en', 'am', 'om'];
 
+function persistLocale(locale: Language) {
+  localStorage.setItem('language', locale);
+  document.cookie = `NEXT_LOCALE=${locale};path=/;max-age=31536000;SameSite=Lax`;
+}
+
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   // Read locale from URL params — safe during SSR, requires no provider context
   const params = useParams();
@@ -25,14 +30,15 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const stored = localStorage.getItem('language') as Language | null;
-    // A saved choice wins over a fresh visit that landed on the default locale.
+    const justChosen = sessionStorage.getItem('ercs-locale-applied') === '1';
+
+    // A saved choice wins after resume, reload, or an unprefixed navigation.
     if (
       stored &&
       SUPPORTED_LOCALES.includes(stored) &&
       stored !== locale &&
-      !sessionStorage.getItem('ercs-locale-applied')
+      !justChosen
     ) {
-      sessionStorage.setItem('ercs-locale-applied', '1');
       const segments = window.location.pathname.split('/');
       if (segments.length > 1 && SUPPORTED_LOCALES.includes(segments[1] as Language)) {
         segments[1] = stored;
@@ -40,17 +46,17 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         return;
       }
     }
-    localStorage.setItem('language', locale);
-    document.cookie = `NEXT_LOCALE=${locale};path=/;max-age=31536000;SameSite=Lax`;
+
+    persistLocale(justChosen ? locale : (stored && SUPPORTED_LOCALES.includes(stored) ? stored : locale));
+    if (justChosen) sessionStorage.removeItem('ercs-locale-applied');
   }, [locale]);
 
   // Locale switching: always a full page navigation — no router hook needed.
   // Avoids next-intl's useRouter/usePathname which throw during prerender.
   const setLang = useCallback((newLang: Language) => {
     if (typeof window === 'undefined') return;
-    localStorage.setItem('language', newLang);
+    persistLocale(newLang);
     sessionStorage.setItem('ercs-locale-applied', '1');
-    document.cookie = `NEXT_LOCALE=${newLang};path=/;max-age=31536000;SameSite=Lax`;
     const segments = window.location.pathname.split('/');
     if (segments.length > 1 && SUPPORTED_LOCALES.includes(segments[1] as Language)) {
       segments[1] = newLang;

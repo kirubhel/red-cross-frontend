@@ -101,6 +101,7 @@ const TEMPLATES: Template[] = [
       { key: "tel", label: "Tel.", x: 46, y: 91.5, size: 64 },
       { key: "fax", label: "Fax", x: 67.6, y: 91.5, size: 64 },
       { key: "poBox", label: "P.O. Box", x: 89.4, y: 91.5, size: 64 },
+      { key: "registrationDate", label: "Registration date", x: 24.8, y: 84.5, size: 56 },
     ],
   },
 ];

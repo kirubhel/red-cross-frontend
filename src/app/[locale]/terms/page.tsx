@@ -3,22 +3,24 @@
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck, FileText, CheckCircle2 } from "lucide-react";
 import { useLanguage } from "@/context/LanguageContext";
+import Header from "@/components/layout/Header";
 
 export default function TermsPage() {
-  const { lang } = useLanguage();
+  const { lang, t } = useLanguage();
 
   return (
     <div className="min-h-screen bg-white">
+      <Header showBackToHome={true} />
       {/* Header */}
       <div className="bg-gray-950 text-white py-16 px-6">
         <div className="container mx-auto max-w-3xl">
           <Link href={`/${lang}/home`} className="inline-flex items-center gap-2 text-[#ED1C24] text-xs font-black uppercase tracking-widest hover:underline mb-4">
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to Home
+            <ArrowLeft className="h-3.5 w-3.5" /> {t.nav.backToHome}
           </Link>
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-red-500/10 text-[#ED1C24] rounded-full text-[10px] font-black uppercase tracking-widest leading-none mb-3">
-            <FileText className="h-3 w-3" /> Legal Terms
+            <FileText className="h-3 w-3" /> {t.legal.legalTerms}
           </div>
-          <h1 className="text-4xl md:text-5xl font-black tracking-tighter">Terms and Conditions</h1>
+          <h1 className="text-4xl md:text-5xl font-black tracking-tighter">{t.legal.termsTitle}</h1>
           <p className="text-gray-400 mt-2 font-medium">
             Ethiopian Red Cross Society (ERCS) · Effective Date: January 1, 2026
           </p>

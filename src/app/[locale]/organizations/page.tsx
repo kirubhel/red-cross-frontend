@@ -14,9 +14,11 @@ import PhoneNumberInput, { buildFullPhoneNumber } from "@/components/ui/phone-nu
 import api from "@/lib/api";
 import { REGIONS } from "@/lib/constants";
 import { toast } from "sonner";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function OrganizationsRegisterPage() {
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [submitting, setSubmitting] = useState(false);
   const [countryIso, setCountryIso] = useState("ET");
   const [orgTypes, setOrgTypes] = useState<string[]>([
@@ -67,11 +69,11 @@ export default function OrganizationsRegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.orgName.trim() || !formData.email.trim() || !formData.password.trim()) {
-      toast.error("Please fill in all required fields.");
+      toast.error(t.orgRegister.fillRequired);
       return;
     }
     if (!formData.regionId) {
-      toast.error("Please select your region.");
+      toast.error(t.orgRegister.selectRegionError);
       return;
     }
 
@@ -92,11 +94,11 @@ export default function OrganizationsRegisterPage() {
         region_id: Number(formData.regionId),
       });
 
-      toast.success("Registration submitted. You can sign in once ERCS approves your organization.", { duration: 8000 });
-      router.push("/login");
+      toast.success(t.orgRegister.success, { duration: 8000 });
+      router.push(`/${lang}/login`);
     } catch (err: any) {
       console.error("Failed to submit organization registration:", err);
-      const errMsg = err?.response?.data?.error || "Failed to submit registration. Please try again.";
+      const errMsg = err?.response?.data?.error || t.orgRegister.failed;
       toast.error(errMsg);
     } finally {
       setSubmitting(false);
@@ -118,38 +120,38 @@ export default function OrganizationsRegisterPage() {
 
             <div className="relative z-10 space-y-4">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-[#ED1C24]/20 border border-[#ED1C24]/40 rounded-full text-[#ED1C24] text-[10px] font-black uppercase tracking-widest">
-                <Building2 className="h-3 w-3" /> Partner Registration
+                <Building2 className="h-3 w-3" /> {t.orgRegister.badge}
               </div>
 
               <div>
                 <h1 className="text-2xl md:text-3xl font-black tracking-tight leading-tight">
-                  Mobilize <span className="text-[#ED1C24]">Volunteers</span> for Your Mission
+                  {t.orgRegister.title} <span className="text-[#ED1C24]">{t.orgRegister.titleAccent}</span> {t.orgRegister.titleEnd}
                 </h1>
                 <p className="text-gray-400 text-xs md:text-sm font-medium mt-2 leading-relaxed">
-                  Partner directly with the Ethiopian Red Cross Society to access verified, skilled volunteers nationwide.
+                  {t.orgRegister.lead}
                 </p>
               </div>
 
               <div className="space-y-2.5 pt-3 border-t border-gray-800">
                 <div className="flex items-start gap-2.5 text-xs text-gray-300">
                   <CheckCircle2 className="h-4 w-4 text-[#ED1C24] shrink-0 mt-0.5" />
-                  <span>Certified emergency and health volunteers</span>
+                  <span>{t.orgRegister.point1}</span>
                 </div>
                 <div className="flex items-start gap-2.5 text-xs text-gray-300">
                   <CheckCircle2 className="h-4 w-4 text-[#ED1C24] shrink-0 mt-0.5" />
-                  <span>Direct regional coordination across Ethiopia</span>
+                  <span>{t.orgRegister.point2}</span>
                 </div>
                 <div className="flex items-start gap-2.5 text-xs text-gray-300">
                   <CheckCircle2 className="h-4 w-4 text-[#ED1C24] shrink-0 mt-0.5" />
-                  <span>Real-time portal for managing requests</span>
+                  <span>{t.orgRegister.point3}</span>
                 </div>
               </div>
             </div>
 
             <div className="relative z-10 pt-4 border-t border-gray-800/80 space-y-2.5">
-              <span className="block text-[11px] text-gray-400">Already registered?</span>
+              <span className="block text-[11px] text-gray-400">{t.orgRegister.alreadyRegistered}</span>
               <Button asChild className="w-full h-12 rounded-xl bg-[#ED1C24] text-white font-black hover:bg-white hover:text-black gap-2">
-                <Link href="/login">Log in <ChevronRight className="h-4 w-4" /></Link>
+                <Link href={`/${lang}/login`}>{t.orgRegister.logIn} <ChevronRight className="h-4 w-4" /></Link>
               </Button>
             </div>
           </div>
@@ -158,10 +160,10 @@ export default function OrganizationsRegisterPage() {
           <div className="lg:col-span-8 p-5 md:p-8 flex flex-col justify-center overflow-y-auto">
             <div className="mb-4">
               <h2 className="text-xl md:text-2xl font-black text-gray-900 tracking-tight">
-                Register Organization
+                {t.orgRegister.formTitle}
               </h2>
               <p className="text-xs text-gray-500 font-medium mt-0.5">
-                Complete the details below to activate your organizational account.
+                {t.orgRegister.formSubtitle}
               </p>
             </div>
 
@@ -170,7 +172,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Org Name */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Organization Name *
+                    {t.orgRegister.orgName} *
                   </label>
                   <input
                     type="text"
@@ -178,7 +180,7 @@ export default function OrganizationsRegisterPage() {
                     required
                     value={formData.orgName}
                     onChange={handleChange}
-                    placeholder="Full legal organization name"
+                    placeholder={t.orgRegister.orgNamePlaceholder}
                     className="w-full h-10 px-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-black focus:outline-none focus:ring-2 focus:ring-[#ED1C24]/20 focus:border-[#ED1C24] transition-all"
                   />
                 </div>
@@ -186,7 +188,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Org Type */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Organization Category *
+                    {t.orgRegister.orgCategory} *
                   </label>
                   <select
                     name="orgType"
@@ -195,17 +197,17 @@ export default function OrganizationsRegisterPage() {
                     onChange={handleChange}
                     className="w-full h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-black focus:outline-none focus:ring-2 focus:ring-[#ED1C24]/20 focus:border-[#ED1C24] transition-all"
                   >
-                    {orgTypes.map(t => (
-                      <option key={t} value={t}>{t}</option>
+                    {orgTypes.map(type => (
+                      <option key={type} value={type}>{(t.orgRegister.types as Record<string, string>)[type] || type}</option>
                     ))}
-                    <option value="other">Other (Specify)</option>
+                    <option value="other">{t.orgRegister.otherSpecify}</option>
                   </select>
                 </div>
 
                 {/* Region: decides which ERCS regional office manages this organization */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Region *
+                    {t.orgRegister.region} *
                   </label>
                   <select
                     name="regionId"
@@ -214,7 +216,7 @@ export default function OrganizationsRegisterPage() {
                     onChange={handleChange}
                     className="w-full h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-black focus:outline-none focus:ring-2 focus:ring-[#ED1C24]/20 focus:border-[#ED1C24] transition-all"
                   >
-                    <option value="">Select your region</option>
+                    <option value="">{t.orgRegister.selectRegion}</option>
                     {REGIONS.map(r => (
                       <option key={r.id} value={r.id}>{r.name}</option>
                     ))}
@@ -225,7 +227,7 @@ export default function OrganizationsRegisterPage() {
               {formData.orgType === "other" && (
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Specify Category *
+                    {t.orgRegister.specifyCategory} *
                   </label>
                   <input
                     type="text"
@@ -233,7 +235,7 @@ export default function OrganizationsRegisterPage() {
                     required
                     value={formData.otherOrgType}
                     onChange={handleChange}
-                    placeholder="Describe organization type"
+                    placeholder={t.orgRegister.specifyPlaceholder}
                     className="w-full h-10 px-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-black focus:outline-none focus:ring-2 focus:ring-[#ED1C24]/20 focus:border-[#ED1C24]"
                   />
                 </div>
@@ -243,7 +245,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Contact Person */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Representative Full Name *
+                    {t.orgRegister.representative} *
                   </label>
                   <input
                     type="text"
@@ -251,7 +253,7 @@ export default function OrganizationsRegisterPage() {
                     required
                     value={formData.contactPerson}
                     onChange={handleChange}
-                    placeholder="Lead contact / Officer"
+                    placeholder={t.orgRegister.representativePlaceholder}
                     className="w-full h-10 px-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-black focus:outline-none focus:ring-2 focus:ring-[#ED1C24]/20 focus:border-[#ED1C24] transition-all"
                   />
                 </div>
@@ -259,7 +261,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Email */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Official Email *
+                    {t.orgRegister.email} *
                   </label>
                   <input
                     type="email"
@@ -277,7 +279,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Phone */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Phone Number
+                    {t.orgRegister.phone}
                   </label>
                   <PhoneNumberInput
                     countryCode={countryIso}
@@ -296,7 +298,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Password */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Portal Password *
+                    {t.orgRegister.password} *
                   </label>
                   <div className="relative">
                     <input
@@ -323,7 +325,7 @@ export default function OrganizationsRegisterPage() {
                 {/* Website */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Official Website
+                    {t.orgRegister.website}
                   </label>
                   <input
                     type="url"
@@ -338,14 +340,14 @@ export default function OrganizationsRegisterPage() {
                 {/* Mission / Description */}
                 <div className="space-y-1">
                   <label className="text-[10px] font-black uppercase tracking-wider text-gray-600">
-                    Brief Mission / Volunteer Need
+                    {t.orgRegister.mission}
                   </label>
                   <input
                     type="text"
                     name="description"
                     value={formData.description}
                     onChange={handleChange}
-                    placeholder="E.g., Medical relief, food distribution, youth outreach"
+                    placeholder={t.orgRegister.missionPlaceholder}
                     className="w-full h-10 px-3.5 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-black focus:outline-none focus:ring-2 focus:ring-[#ED1C24]/20 focus:border-[#ED1C24] transition-all"
                   />
                 </div>
@@ -357,7 +359,7 @@ export default function OrganizationsRegisterPage() {
                   disabled={submitting}
                   className="w-full bg-[#ED1C24] hover:bg-black text-white rounded-xl h-11 text-xs font-black uppercase tracking-wider transition-all shadow-md shadow-red-500/20 cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? "Registering..." : "Register Organization & Access Portal"}
+                  {submitting ? t.orgRegister.submitting : t.orgRegister.submit}
                 </Button>
               </div>
             </form>

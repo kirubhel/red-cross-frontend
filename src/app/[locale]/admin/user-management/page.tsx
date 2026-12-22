@@ -158,6 +158,9 @@ export default function UserManagementPage() {
   const [editPhone, setEditPhone] = useState("");
   const [editFirstName, setEditFirstName] = useState("");
   const [editFatherName, setEditFatherName] = useState("");
+  const [moduleAccess, setModuleAccess] = useState<Record<string, string[]>>({});
+  const [createModules, setCreateModules] = useState<string[]>(MODULE_PERMISSIONS.map((m) => m.id));
+  const [editModules, setEditModules] = useState<string[]>(MODULE_PERMISSIONS.map((m) => m.id));
   const [activeTab, setActiveTab] = useState<"ADMIN" | "MEMBER">("ADMIN");
 
   // Geographic state
@@ -265,6 +268,12 @@ export default function UserManagementPage() {
       if (bRes.data?.branches) setBranches(bRes.data.branches);
 
       const settings = sRes.data?.settings || {};
+      if (settings.user_module_access) {
+        try {
+          const parsed = JSON.parse(settings.user_module_access);
+          if (parsed && typeof parsed === "object") setModuleAccess(parsed);
+        } catch (_) {}
+      }
       if (settings.all_regions) {
         try {
           const parsed = JSON.parse(settings.all_regions);
@@ -463,6 +472,16 @@ export default function UserManagementPage() {
         branch_id: form.branch,
       });
 
+      const createdId = created.data?.id || created.data?.user_id || created.data?.user?.id;
+      if (createdId) {
+        const nextAccess = { ...moduleAccess, [createdId]: createModules };
+        setModuleAccess(nextAccess);
+        await api.post("/system-settings", {
+          key: "user_module_access",
+          value_json: JSON.stringify(nextAccess),
+        }).catch(() => {});
+      }
+
       if (created.data?.existing_account) {
         // This phone already had an account: the server added the role to it instead of making a second one.
         toast.success(created.data.message || "The existing account was updated.", { icon: <CheckCircle2 className="h-5 w-5 text-green-500" />, duration: 8000 });
@@ -511,6 +530,7 @@ export default function UserManagementPage() {
     setEditPhone(user.phone_number || "");
     setEditFirstName("");
     setEditFatherName("");
+    setEditModules(moduleAccess[user.id] || MODULE_PERMISSIONS.map((m) => m.id));
     setShowCreate(false);
   };
 
@@ -532,6 +552,12 @@ export default function UserManagementPage() {
       if (editFirstName.trim()) body.first_name = editFirstName.trim();
       if (editFatherName.trim()) body.father_name = editFatherName.trim();
       await api.put(`/users/${selectedUser.id}`, body);
+      const nextAccess = { ...moduleAccess, [selectedUser.id]: editModules };
+      setModuleAccess(nextAccess);
+      await api.post("/system-settings", {
+        key: "user_module_access",
+        value_json: JSON.stringify(nextAccess),
+      });
       toast.success("User updated successfully.", { icon: <CheckCircle2 className="h-5 w-5 text-green-500" /> });
       setSelectedUser(null);
       fetchUsers();
@@ -1028,13 +1054,18 @@ export default function UserManagementPage() {
                         }
                         return true;
                       }).map(m => (
-                        <div key={m.id} className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition-colors">
-                          <input type="checkbox" defaultChecked className="rounded border-gray-300 text-red-600 focus:ring-red-500 h-3.5 w-3.5" />
+                        <label key={m.id} className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition-colors cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={createModules.includes(m.id)}
+                            onChange={() => setCreateModules((prev) => prev.includes(m.id) ? prev.filter((id) => id !== m.id) : [...prev, m.id])}
+                            className="rounded border-gray-300 text-red-600 focus:ring-red-500 h-3.5 w-3.5"
+                          />
                           <div className="flex items-center gap-1.5 min-w-0">
                             <m.icon className="h-3.5 w-3.5 text-gray-400 shrink-0" />
                             <span className="text-[11px] font-bold text-gray-700 truncate">{m.label}</span>
                           </div>
-                        </div>
+                        </label>
                       ))}
                     </div>
                   </div>
@@ -1157,6 +1188,32 @@ export default function UserManagementPage() {
                             </option>
                           ))}
                       </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <Label className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Module Access & Capabilities</Label>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                      {MODULE_PERMISSIONS.filter(m => {
+                        const isSuperOnly = ["FORMS", "MEMBERSHIP_PLANS", "CMS", "SETTINGS"].includes(m.id);
+                        if (isSuperOnly) {
+                          return adminScope.isSuper && editRole === 1;
+                        }
+                        return true;
+                      }).map(m => (
+                        <label key={m.id} className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition-colors cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editModules.includes(m.id)}
+                            onChange={() => setEditModules((prev) => prev.includes(m.id) ? prev.filter((id) => id !== m.id) : [...prev, m.id])}
+                            className="rounded border-gray-300 text-red-600 focus:ring-red-500 h-3.5 w-3.5"
+                          />
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <m.icon className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                            <span className="text-[11px] font-bold text-gray-700 truncate">{m.label}</span>
+                          </div>
+                        </label>
+                      ))}
                     </div>
                   </div>
 

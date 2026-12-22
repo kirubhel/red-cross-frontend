@@ -6,6 +6,8 @@ export type ContactMessage = {
   message: string;
   status: "NEW" | "IN_PROGRESS" | "RESOLVED";
   created_at: string;
+  reply_text?: string;
+  replied_at?: string;
 };
 
 const STORAGE_KEY = "ercs_contact_messages";
@@ -38,6 +40,19 @@ export const saveContactMessage = (msg: Omit<ContactMessage, "id" | "status" | "
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
   }
   return newMessage;
+};
+
+export const saveStoredReply = (id: string, replyText: string): ContactMessage[] => {
+  const current = getStoredMessages();
+  const updated = current.map((m) => (
+    m.id === id
+      ? { ...m, status: "RESOLVED" as const, reply_text: replyText, replied_at: new Date().toISOString() }
+      : m
+  ));
+  if (typeof window !== "undefined") {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  }
+  return updated;
 };
 
 export const updateMessageStatus = (id: string, status: ContactMessage["status"]): ContactMessage[] => {

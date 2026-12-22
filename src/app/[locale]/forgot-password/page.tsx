@@ -25,9 +25,14 @@ import {
 import Header from "@/components/layout/Header";
 import PhoneNumberInput, { buildFullPhoneNumber } from "@/components/ui/phone-number-input";
 import api from "@/lib/api";
+import { useLanguage } from "@/context/LanguageContext";
+import { fillCopy } from "@/lib/ui-copy";
+
+type RecoveryAccount = { user_id: string; role: string; email: string; ercs_id: string };
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
+  const { lang, t } = useLanguage();
   const [step, setStep] = useState(1); // 1: Enter Phone, 2: Enter OTP & New Password, 3: Success Card
   const [country, setCountry] = useState("ET");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -43,6 +48,8 @@ export default function ForgotPasswordPage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [recoveredErcsId, setRecoveredErcsId] = useState("");
   const [copied, setCopied] = useState(false);
+  const [accounts, setAccounts] = useState<RecoveryAccount[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState("");
 
   const fullPhone = buildFullPhoneNumber(country, phoneNumber);
 
@@ -59,7 +66,7 @@ export default function ForgotPasswordPage() {
   const handleRequestOTP = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phoneNumber || phoneNumber.length < 8) {
-      setError("Please enter a valid phone number.");
+      setError(t.forgot.invalidPhone);
       return;
     }
 
@@ -71,7 +78,10 @@ export default function ForgotPasswordPage() {
       });
 
       if (res.data?.success) {
-        setSuccessMsg(res.data.message || "OTP code sent successfully!");
+        const foundAccounts: RecoveryAccount[] = res.data.accounts || [];
+        setAccounts(foundAccounts);
+        setSelectedUserId(foundAccounts.length === 1 ? foundAccounts[0].user_id : "");
+        setSuccessMsg(res.data.message || t.forgot.otpSent);
         setResendCooldown(60);
         if (res.data?.ercs_id) {
           setRecoveredErcsId(res.data.ercs_id);
@@ -83,7 +93,7 @@ export default function ForgotPasswordPage() {
       if (data?.retry_after_seconds) {
         setResendCooldown(data.retry_after_seconds);
       }
-      setError(data?.message || data?.error || err.message || "Account not found for this phone number.");
+      setError(data?.message || data?.error || err.message || t.forgot.accountNotFound);
     } finally {
       setLoading(false);
     }
@@ -100,7 +110,10 @@ export default function ForgotPasswordPage() {
       });
 
       if (res.data?.success) {
-        setSuccessMsg(res.data.message || "A new OTP code has been sent to your phone number.");
+        const foundAccounts: RecoveryAccount[] = res.data.accounts || [];
+        setAccounts(foundAccounts);
+        setSelectedUserId(foundAccounts.length === 1 ? foundAccounts[0].user_id : selectedUserId);
+        setSuccessMsg(res.data.message || t.forgot.otpResent);
         setResendCooldown(60);
       }
     } catch (err: any) {
@@ -108,7 +121,7 @@ export default function ForgotPasswordPage() {
       if (data?.retry_after_seconds) {
         setResendCooldown(data.retry_after_seconds);
       }
-      setError(data?.message || data?.error || err.message || "Failed to resend verification code.");
+      setError(data?.message || data?.error || err.message || t.forgot.resendFailed);
     } finally {
       setResending(false);
     }
@@ -118,15 +131,19 @@ export default function ForgotPasswordPage() {
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!otp || otp.length < 4) {
-      setError("Please enter the 6-digit verification OTP code.");
+      setError(t.forgot.otpRequired);
       return;
     }
     if (!newPassword || newPassword.length < 6) {
-      setError("Password must be at least 6 characters long.");
+      setError(t.forgot.passwordMin);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError(t.forgot.passwordsMismatch);
+      return;
+    }
+    if (accounts.length > 1 && !selectedUserId) {
+      setError(t.forgot.selectAccountError);
       return;
     }
 
@@ -135,6 +152,7 @@ export default function ForgotPasswordPage() {
     try {
       const res = await api.post("/public/forgot-password/reset-password", {
         phone_number: fullPhone,
+        user_id: selectedUserId,
         otp: otp,
         new_password: newPassword
       });
@@ -146,7 +164,7 @@ export default function ForgotPasswordPage() {
         setStep(3);
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || err.response?.data || "Failed to reset password. Please check your OTP code.");
+      setError(err.response?.data?.message || err.response?.data || t.forgot.resetFailed);
     } finally {
       setLoading(false);
     }
@@ -167,8 +185,8 @@ export default function ForgotPasswordPage() {
           
           {/* Header Back Button */}
           <div className="mb-6">
-            <Link href="/login" className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-black/40 hover:text-[#ED1C24] transition-colors">
-              <ArrowLeft className="h-4 w-4" /> Back to Login
+            <Link href={`/${lang}/login`} className="inline-flex items-center gap-2 text-xs font-black uppercase tracking-wider text-black/40 hover:text-[#ED1C24] transition-colors">
+              <ArrowLeft className="h-4 w-4" /> {t.forgot.backToLogin}
             </Link>
           </div>
 
@@ -179,13 +197,13 @@ export default function ForgotPasswordPage() {
           >
             <div className="text-left mb-8">
               <div className="inline-flex items-center gap-2 px-3 py-1 bg-red-50 text-[#ED1C24] rounded-full text-[9px] font-black uppercase tracking-widest mb-3">
-                <KeyRound className="h-3 w-3" /> Account Recovery
+                <KeyRound className="h-3 w-3" /> {t.forgot.badge}
               </div>
               <h1 className="text-3xl font-black text-black tracking-tight uppercase">
-                Forgot Password & Member ID
+                {t.forgot.title}
               </h1>
               <p className="text-xs text-black/60 font-medium mt-1">
-                Enter your registered phone number to receive an OTP code, reset your password, and view your Member ID.
+                {t.forgot.subtitle}
               </p>
               <div className="mt-4 h-1 w-12 bg-[#ED1C24] rounded-full" />
             </div>
@@ -203,7 +221,7 @@ export default function ForgotPasswordPage() {
                 >
                   <div className="space-y-2">
                     <Label className="text-[10px] font-black uppercase tracking-widest text-black/60 ml-1">
-                      Registered Phone Number <span className="text-[#ED1C24]">*</span>
+                      {t.forgot.phoneLabel} <span className="text-[#ED1C24]">*</span>
                     </Label>
                     <PhoneNumberInput
                       countryCode={country}
@@ -216,7 +234,7 @@ export default function ForgotPasswordPage() {
                       required
                     />
                     <p className="text-[10px] font-bold text-black/40 ml-1">
-                      We will send a 6-digit OTP code to verify ownership of this number.
+                      {t.forgot.phoneHint}
                     </p>
                   </div>
 
@@ -231,7 +249,7 @@ export default function ForgotPasswordPage() {
                     disabled={loading}
                     className="w-full h-14 bg-[#ED1C24] hover:bg-black text-white rounded-2xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2 active:scale-95"
                   >
-                    {loading ? "Verifying Phone..." : "Send OTP Verification Code"}
+                    {loading ? t.forgot.verifyingPhone : t.forgot.sendOtp}
                   </Button>
                 </motion.form>
               )}
@@ -250,13 +268,27 @@ export default function ForgotPasswordPage() {
                     <CheckCircle className="h-5 w-5 text-green-600 shrink-0" />
                     <div>
                       <div>{successMsg}</div>
-                      <div className="text-[10px] opacity-75 mt-0.5">Enter the 6-digit code received via SMS</div>
+                      <div className="text-[10px] opacity-75 mt-0.5">{t.forgot.enterOtpHint}</div>
                     </div>
                   </div>
 
+                  {accounts.length > 1 && (
+                    <div className="space-y-2">
+                      <Label htmlFor="recovery-account" className="text-[10px] font-black uppercase tracking-widest text-black/60 ml-1">{t.forgot.accountToReset}</Label>
+                      <select id="recovery-account" value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)} required className="w-full h-14 px-4 bg-gray-50 rounded-2xl text-sm font-bold text-black">
+                        <option value="">{t.forgot.selectAccount}</option>
+                        {accounts.map((account) => (
+                          <option key={account.user_id} value={account.user_id}>
+                            {account.role.replace(/^ROLE_/, "").replaceAll("_", " ")} — {account.email || account.ercs_id || account.user_id}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   <div className="space-y-2">
                     <Label htmlFor="otp" className="text-[10px] font-black uppercase tracking-widest text-black/60 ml-1">
-                      6-Digit OTP Code <span className="text-[#ED1C24]">*</span>
+                      {t.forgot.otpLabel} <span className="text-[#ED1C24]">*</span>
                     </Label>
                     <Input
                       id="otp"
@@ -271,7 +303,7 @@ export default function ForgotPasswordPage() {
                       required
                     />
                     <div className="flex items-center justify-between text-xs px-1 pt-1">
-                      <span className="text-black/50 font-bold text-[11px]">Didn't receive the code?</span>
+                      <span className="text-black/50 font-bold text-[11px]">{t.forgot.didntReceive}</span>
                       <button
                         type="button"
                         onClick={handleResendOTP}
@@ -284,10 +316,10 @@ export default function ForgotPasswordPage() {
                       >
                         <RefreshCw className={`h-3 w-3 ${resending ? "animate-spin" : ""}`} />
                         {resending
-                          ? "Sending..."
+                          ? t.auth.sending
                           : resendCooldown > 0
-                          ? `Resend in ${resendCooldown}s`
-                          : "Resend Code"}
+                          ? fillCopy(t.forgot.resendIn, { seconds: resendCooldown })
+                          : t.forgot.resendCode}
                       </button>
                     </div>
                   </div>
@@ -295,7 +327,7 @@ export default function ForgotPasswordPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label htmlFor="newPassword" className="text-[10px] font-black uppercase tracking-widest text-black/60 ml-1">
-                        New Password <span className="text-[#ED1C24]">*</span>
+                        {t.forgot.newPassword} <span className="text-[#ED1C24]">*</span>
                       </Label>
                       <div className="relative">
                         <Input
@@ -315,7 +347,7 @@ export default function ForgotPasswordPage() {
 
                     <div className="space-y-2">
                       <Label htmlFor="confirmPassword" className="text-[10px] font-black uppercase tracking-widest text-black/60 ml-1">
-                        Confirm Password <span className="text-[#ED1C24]">*</span>
+                        {t.forgot.confirmPassword} <span className="text-[#ED1C24]">*</span>
                       </Label>
                       <div className="relative">
                         <Input
@@ -348,14 +380,14 @@ export default function ForgotPasswordPage() {
                       disabled={loading}
                       className="h-14 font-black px-6 text-black/40 hover:text-black"
                     >
-                      Back
+                      {t.forgot.back}
                     </Button>
                     <Button 
                       type="submit" 
                       disabled={loading}
                       className="flex-1 h-14 bg-[#ED1C24] hover:bg-black text-white rounded-2xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2 active:scale-95"
                     >
-                      {loading ? "Resetting Password..." : "Verify OTP & Reset Password"}
+                      {loading ? t.forgot.resetting : t.forgot.reset}
                     </Button>
                   </div>
                 </motion.form>
@@ -374,9 +406,9 @@ export default function ForgotPasswordPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <h2 className="text-3xl font-black text-black tracking-tight uppercase">Password Updated!</h2>
+                    <h2 className="text-3xl font-black text-black tracking-tight uppercase">{t.forgot.successTitle}</h2>
                     <p className="text-black/60 font-bold text-sm max-w-sm mx-auto">
-                      Your password has been successfully reset. You can now log in using your Member ID or phone number.
+                      {t.forgot.successBody}
                     </p>
                   </div>
 
@@ -393,7 +425,7 @@ export default function ForgotPasswordPage() {
                             <div className="h-7 w-7 rounded-lg bg-[#ED1C24] flex items-center justify-center font-black text-white text-xs">
                               ✚
                             </div>
-                            <span className="text-[10px] font-black tracking-widest text-white/60 uppercase">Official Member ID</span>
+                            <span className="text-[10px] font-black tracking-widest text-white/60 uppercase">{t.forgot.officialMemberId}</span>
                           </div>
                           <button 
                             type="button" 
@@ -401,19 +433,19 @@ export default function ForgotPasswordPage() {
                             className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-[10px] font-bold text-white transition-all border border-white/10"
                           >
                             {copied ? <Check className="h-3.5 w-3.5 text-green-400" /> : <Copy className="h-3.5 w-3.5" />}
-                            {copied ? "Copied!" : "Copy ID"}
+                            {copied ? t.forgot.copied : t.forgot.copyId}
                           </button>
                         </div>
 
                         <div className="space-y-1 pt-2">
-                          <div className="text-[9px] font-black text-white/40 uppercase tracking-widest">Member ID Number</div>
+                          <div className="text-[9px] font-black text-white/40 uppercase tracking-widest">{t.forgot.memberIdNumber}</div>
                           <div className="text-2xl font-black tracking-wider text-[#ED1C24] font-mono">
                             {recoveredErcsId}
                           </div>
                         </div>
 
                         <div className="pt-3 border-t border-white/10 flex justify-between items-center text-[10px] font-bold text-white/60">
-                          <span>Phone: {fullPhone}</span>
+                          <span>{t.forgot.phone}: {fullPhone}</span>
                           <QrCode className="h-6 w-6 text-white/30" />
                         </div>
                       </div>
@@ -423,10 +455,10 @@ export default function ForgotPasswordPage() {
                   <div className="pt-2">
                     <Button 
                       type="button" 
-                      onClick={() => router.push(`/login?identifier=${encodeURIComponent(recoveredErcsId || fullPhone)}`)}
+                      onClick={() => router.push(`/${lang}/login?identifier=${encodeURIComponent(recoveredErcsId || fullPhone)}`)}
                       className="w-full h-14 bg-[#ED1C24] hover:bg-black text-white rounded-2xl text-base font-black shadow-lg shadow-red-500/15 transition-all flex items-center justify-center gap-2"
                     >
-                      Log In to Portal Now <ChevronRight className="h-5 w-5" />
+                      {t.forgot.loginNow} <ChevronRight className="h-5 w-5" />
                     </Button>
                   </div>
                 </motion.div>
@@ -438,7 +470,7 @@ export default function ForgotPasswordPage() {
 
       <footer className="relative z-10 px-6 py-8 text-center border-t border-gray-50 mt-10">
         <p className="text-[10px] font-black text-black/20 uppercase tracking-[0.4em]">
-          Ethiopian Red Cross Society · Alleviating Human Suffering Since 1935
+          {t.forgot.footer}
         </p>
       </footer>
     </div>

@@ -1,21 +1,21 @@
-import Link from "next/link";
-import { Metadata } from "next";
+"use client";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy | ERCS Member Portal",
-  description: "Privacy Policy for the Ethiopian Red Cross Society Member Portal.",
-};
+import Link from "next/link";
+import Header from "@/components/layout/Header";
+import { useLanguage } from "@/context/LanguageContext";
 
 export default function PrivacyPolicyPage() {
+  const { lang, t } = useLanguage();
   return (
     <div className="min-h-screen bg-white">
+      <Header showBackToHome={true} />
       {/* Header */}
       <div className="bg-gray-950 text-white py-16 px-6">
         <div className="container mx-auto max-w-3xl">
-          <Link href="/home" className="text-[#ED1C24] text-xs font-black uppercase tracking-widest hover:underline">
-            ← Back to Home
+          <Link href={`/${lang}/home`} className="text-[#ED1C24] text-xs font-black uppercase tracking-widest hover:underline">
+            ← {t.nav.backToHome}
           </Link>
-          <h1 className="text-4xl md:text-5xl font-black tracking-tighter mt-4">Privacy Policy</h1>
+          <h1 className="text-4xl md:text-5xl font-black tracking-tighter mt-4">{t.legal.privacyTitle}</h1>
           <p className="text-gray-400 mt-3 font-medium">
             ERCS – Ethiopian Red Cross Society Member Portal · Last updated: June 9, 2026
           </p>

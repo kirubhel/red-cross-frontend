@@ -6,6 +6,7 @@ import { Menu } from "lucide-react";
 import { usePathname } from "@/i18n/routing";
 import { DashboardSidebar } from "@/components/layout/dashboard-sidebar";
 import { useLanguage } from "@/context/LanguageContext";
+import LanguageSwitcher from "@/components/layout/LanguageSwitcher";
 
 export default function DashboardLayoutClient({
   children,
@@ -40,7 +41,7 @@ export default function DashboardLayoutClient({
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            aria-label="Open menu"
+            aria-label={t.dashboard.openMenu}
             aria-expanded={menuOpen}
             aria-controls="member-sidebar"
             className="flex h-11 w-11 items-center justify-center rounded-xl text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-[#ED1C24]"
@@ -52,6 +53,9 @@ export default function DashboardLayoutClient({
           <span className="text-[10px] font-black uppercase tracking-[0.18em] text-[#ED1C24]">
             {t.dashboard.memberPortal}
           </span>
+          <div className="ml-auto">
+            <LanguageSwitcher />
+          </div>
         </header>
         <main className="flex-1 relative overflow-y-auto focus:outline-none custom-scrollbar">
           {children}
