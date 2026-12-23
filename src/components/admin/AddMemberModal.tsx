@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import api from "@/lib/api";
 import { toast } from "sonner";
+import { ETHIOPIA_LOCATION_DATA, REGIONS, getWoredasForZone, zonelessZoneId } from "@/lib/constants";
 
 interface Region {
   id: number;
@@ -20,9 +21,14 @@ interface AddMemberModalProps {
   regions: Region[];
   defaultRegion?: string;
   isRegionLocked?: boolean;
+  /** Set for a zonal admin / woreda admin: the server pins every new member there, so it is not asked. */
+  lockedZoneId?: string;
+  lockedWoredaId?: string;
 }
 
-export function AddMemberModal({ onClose, onSuccess, regions, defaultRegion, isRegionLocked }: AddMemberModalProps) {
+type Option = { id: string; name: string };
+
+export function AddMemberModal({ onClose, onSuccess, regions, defaultRegion, isRegionLocked, lockedZoneId, lockedWoredaId }: AddMemberModalProps) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     first_name: "",
@@ -34,10 +40,45 @@ export function AddMemberModal({ onClose, onSuccess, regions, defaultRegion, isR
     gender: "MALE",
     region: defaultRegion || "1",
     membership_type: "REGULAR",
+    zone_id: "",
+    woreda_id: "",
   });
+  const [zones, setZones] = useState<Option[]>([]);
+  const [woredas, setWoredas] = useState<Option[]>([]);
+
+  // Region -> Zone -> Woreda, from the same lists the registration forms use.
+  // Harari has no zonal branch: its one internal zone is used and only Woreda is asked.
+  const regionId = parseInt(formData.region) || 1;
+  const internalZone = zonelessZoneId(regionId);
+  const zoneId = lockedZoneId || internalZone || formData.zone_id;
+  const askZone = !lockedZoneId && !lockedWoredaId && !internalZone;
+  const askWoreda = !lockedWoredaId;
+
+  useEffect(() => {
+    if (!askZone) return setZones([]);
+    const regionValue = REGIONS.find((r) => r.id === regionId)?.value || "";
+    const bundled = ETHIOPIA_LOCATION_DATA[regionValue]?.zones || [];
+    let live = true;
+    api.get(`/location/zones?region_id=${regionId}`)
+      .then((res) => live && setZones(res.data?.zones?.length ? res.data.zones : bundled))
+      .catch(() => live && setZones(bundled));
+    return () => { live = false; };
+  }, [regionId, askZone]);
+
+  useEffect(() => {
+    if (!askWoreda || !zoneId) return setWoredas([]);
+    let live = true;
+    api.get(`/location/woredas?zone_id=${encodeURIComponent(zoneId)}`)
+      .then((res) => live && setWoredas(res.data?.woredas?.length ? res.data.woredas : getWoredasForZone(zoneId)))
+      .catch(() => live && setWoredas(getWoredasForZone(zoneId)));
+    return () => { live = false; };
+  }, [zoneId, askWoreda]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const next = { ...formData, [e.target.name]: e.target.value };
+    if (e.target.name === "region") Object.assign(next, { zone_id: "", woreda_id: "" });
+    if (e.target.name === "zone_id") next.woreda_id = "";
+    setFormData(next);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,8 +107,13 @@ export function AddMemberModal({ onClose, onSuccess, regions, defaultRegion, isR
         17: "REGION_humera_special_woreda"
       };
 
+      if (askZone && !formData.zone_id) return toast.error("Please choose a zone.");
+      if (askWoreda && zoneId && !formData.woreda_id) return toast.error("Please choose a woreda.");
       const payload = {
         ...formData,
+        // Locked admins: the server fills these in, send what we know anyway.
+        zone_id: askZone ? formData.zone_id : zoneId,
+        woreda_id: askWoreda ? formData.woreda_id : lockedWoredaId,
         region: regionMap[regionId] || "REGION_unspecified",
         metadata: "{}"
       };
@@ -213,6 +259,36 @@ export function AddMemberModal({ onClose, onSuccess, regions, defaultRegion, isR
                   )}
                 </select>
               </div>
+              {askZone && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-black/40">Zone / Sub-city *</label>
+                  <select
+                    name="zone_id"
+                    required
+                    value={formData.zone_id}
+                    onChange={handleChange}
+                    className="w-full h-10 px-3 rounded-lg bg-white text-black border border-gray-200 font-bold text-xs focus:border-[#ED1C24] transition-all outline-none appearance-none"
+                  >
+                    <option value="">Select zone</option>
+                    {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                  </select>
+                </div>
+              )}
+              {askWoreda && zoneId && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-black uppercase tracking-widest text-black/40">Woreda *</label>
+                  <select
+                    name="woreda_id"
+                    required
+                    value={formData.woreda_id}
+                    onChange={handleChange}
+                    className="w-full h-10 px-3 rounded-lg bg-white text-black border border-gray-200 font-bold text-xs focus:border-[#ED1C24] transition-all outline-none appearance-none"
+                  >
+                    <option value="">Select woreda</option>
+                    {woredas.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </select>
+                </div>
+              )}
               <div className="space-y-1">
                 <label className="text-[10px] font-black uppercase tracking-widest text-black/40">Membership Type</label>
                 <select

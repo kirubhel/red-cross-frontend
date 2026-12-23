@@ -1,5 +1,6 @@
 "use client";
 
+import { EDUCATION_OTHER, educationOtherText, educationSelectValue, educationToSave } from "@/lib/education";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { 
@@ -35,6 +36,7 @@ import {
   REGION_MAP_VALUE_TO_ID, 
   ETHIOPIA_LOCATION_DATA, 
   getWoredasForZone,
+  zonelessZoneId,
   resolveRegionId 
 } from "@/lib/constants";
 
@@ -49,6 +51,8 @@ const detectCountryFromPhone = (phone: string): string => {
   }
   return "ET";
 };
+
+const EDUCATION_LEVELS = ["Below Primary School", "Primary School Completed", "High School Completed", "Degree", "Masters", "PHD", EDUCATION_OTHER];
 
 export default function ProfilePage() {
   const [user, setUser] = useState<any>(null);
@@ -77,6 +81,7 @@ export default function ProfilePage() {
     occupation: "",
     organizationName: "",
     educationLevel: "",
+    educationOther: "",
     educationalBackground: "",
     area: "",
     languages: "",
@@ -132,7 +137,9 @@ export default function ProfilePage() {
           dateOfBirth: data.date_of_birth || meta.date_of_birth || meta.dateOfBirth || "",
           occupation: data.profession || meta.occupation || "",
           organizationName: meta.organization_name || meta.organizationName || "",
-          educationLevel: meta.education_level || meta.educationLevel || "",
+          // A saved level that is not in the list reopens as Other plus the typed text.
+          educationLevel: educationSelectValue(meta.education_level || meta.educationLevel || "", EDUCATION_LEVELS),
+          educationOther: educationOtherText(meta.education_level || meta.educationLevel || "", EDUCATION_LEVELS),
           educationalBackground: meta.educational_background || meta.educationalBackground || "",
           area: meta.area || "",
           languages: meta.languages || "",
@@ -151,8 +158,16 @@ export default function ProfilePage() {
     fetchProfile();
   }, []);
 
+  // Harari has no zonal branch: no Zone question, one internal zone, real woredas under it.
+  const internalZone = zonelessZoneId(formData.region);
+
   // Fetch Zones whenever region changes
   useEffect(() => {
+    if (internalZone) {
+      setZones([]);
+      setFormData(prev => (prev.zone === internalZone ? prev : { ...prev, zone: internalZone, woreda: prev.woreda.startsWith("WOREDA_harari_") ? prev.woreda : "" }));
+      return;
+    }
     if (formData.region && formData.region > 0) {
       const regionObj = REGIONS.find(r => r.id === Number(formData.region));
       const regionVal = regionObj?.value || `REGION_${regionObj?.name?.toLowerCase().replace(/\s+/g, '_')}`;
@@ -169,7 +184,7 @@ export default function ProfilePage() {
     } else {
       setZones([]);
     }
-  }, [formData.region]);
+  }, [formData.region, internalZone]);
 
   // Fetch Woredas whenever zone changes
   useEffect(() => {
@@ -266,9 +281,14 @@ export default function ProfilePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formData.educationLevel === EDUCATION_OTHER && !formData.educationOther.trim()) {
+      toast.error("Please type your education level.");
+      return;
+    }
+    const educationToStore = educationToSave(formData.educationLevel, formData.educationOther);
     const needsStudyField = Boolean(
-      formData.educationLevel &&
-      !/below primary|primary school|none|illiterate/i.test(formData.educationLevel)
+      educationToStore &&
+      !/below primary|primary school|none|illiterate/i.test(educationToStore)
     );
     if (needsStudyField && !String(formData.educationalBackground || "").trim()) {
       toast.error("Please enter your Field of Study / Educational Background for the selected education level.");
@@ -292,7 +312,8 @@ export default function ProfilePage() {
       meta.gender = formData.gender;
       meta.occupation = formData.occupation;
       meta.organization_name = formData.organizationName;
-      meta.education_level = formData.educationLevel;
+      meta.education_level = educationToStore;
+      meta.educationLevel = educationToStore;
       meta.educational_background = formData.educationalBackground;
       meta.educationalBackground = formData.educationalBackground;
       meta.area = formData.area;
@@ -631,19 +652,30 @@ export default function ProfilePage() {
                        <option value="Degree">Degree</option>
                        <option value="Masters">Masters</option>
                        <option value="PHD">PHD</option>
+                       <option value="Other">Other</option>
                     </select>
+                    {formData.educationLevel === EDUCATION_OTHER && (
+                       <input
+                          name="educationOther"
+                          required
+                          value={formData.educationOther}
+                          onChange={handleInputChange}
+                          placeholder="Type your education level"
+                          className="mt-2 w-full bg-gray-50 border border-gray-100 rounded-xl h-11 px-4 font-bold text-xs text-gray-900 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all"
+                       />
+                    )}
                  </div>
                   <div className="space-y-1.5">
                      <label className="text-[9px] font-black text-gray-400 uppercase tracking-wider px-1">
                         Field of Study / Educational Background
-                        {formData.educationLevel && !/below primary|primary school|none|illiterate/i.test(formData.educationLevel) && (
+                        {educationToSave(formData.educationLevel, formData.educationOther) && !/below primary|primary school|none|illiterate/i.test(educationToSave(formData.educationLevel, formData.educationOther)) && (
                            <span className="text-[#ED1C24] ml-0.5">*</span>
                         )}
                      </label>
                      <input
                         type="text"
                         name="educationalBackground"
-                        required={Boolean(formData.educationLevel && !/below primary|primary school|none|illiterate/i.test(formData.educationLevel))}
+                        required={Boolean(educationToSave(formData.educationLevel, formData.educationOther) && !/below primary|primary school|none|illiterate/i.test(educationToSave(formData.educationLevel, formData.educationOther)))}
                         value={formData.educationalBackground || ""}
                         onChange={handleInputChange}
                         className="w-full bg-gray-50 border border-gray-100 rounded-xl h-11 px-4 font-bold text-xs text-gray-900 focus:ring-2 focus:ring-[#ED1C24]/10 transition-all"
@@ -717,6 +749,7 @@ export default function ProfilePage() {
                        </select>
                     </div>
                  </div>
+                 {!internalZone && (
                  <div className="space-y-1.5">
                     <label className="text-[9px] font-black text-gray-400 uppercase tracking-wider px-1">Zone / Subcity</label>
                     <div className="relative">
@@ -745,6 +778,7 @@ export default function ProfilePage() {
                        )}
                     </div>
                  </div>
+                 )}
                  <div className="space-y-1.5">
                     <label className="text-[9px] font-black text-gray-400 uppercase tracking-wider px-1">Woreda / District</label>
                     <div className="relative">

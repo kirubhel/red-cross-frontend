@@ -48,6 +48,9 @@ import { ImportReviewDialog } from "@/components/admin/ImportReviewDialog";
 import { useImportFlow } from "@/components/admin/useImportFlow";
 import { buildTemplateWorkbook, downloadWorkbook } from "@/lib/excel-import";
 import { volunteerImportConfig } from "@/lib/import-columns";
+import { useLocationCatalog } from "@/components/admin/useLocationCatalog";
+import { getWoredaName, getZoneName } from "@/lib/constants";
+import { getUserScope, type UserScope } from "@/lib/auth-scope";
 
 type VolunteerBenefitRecord = {
   id?: string;
@@ -164,7 +167,8 @@ export default function VolunteersPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [selectedVolunteer, setSelectedVolunteer] = useState<Volunteer | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [importRegion, setImportRegion] = useState("1");
+  const [userScope, setUserScope] = useState<UserScope | null>(null);
+  const isRegionLocked = Boolean(userScope && !userScope.isSuperAdmin && userScope.regionId);
 
   // Performance & Ratings States
   const [performanceMap, setPerformanceMap] = useState<Record<string, PerformanceSummary>>({});
@@ -211,6 +215,7 @@ export default function VolunteersPage() {
     setRegisteredFrom(validLocalDate(from) ? from : "");
     setRegisteredTo(validLocalDate(to) ? to : "");
     setSearchReady(true);
+    setUserScope(getUserScope());
     fetchRegions();
     fetchPerformanceSummaries();
   }, []);
@@ -429,9 +434,30 @@ export default function VolunteersPage() {
     }
   };
 
+  const locationCatalog = useLocationCatalog();
+
+  // The file carries Region, Zone and Woreda like the registration form; a regional admin's file has no Region column.
+  const buildVolunteerConfig = (catalog = locationCatalog.get()) => {
+    const locked = isRegionLocked && userScope
+      ? { id: Number(userScope.regionNumber || userScope.regionId), name: userScope.regionName }
+      : null;
+    const importRegions = (regions.length > 0 ? regions : DEFAULT_REGIONS).map((r) => ({ id: Number(r.id), name: r.name }));
+    // A zonal admin's file goes to their zone and a woreda admin's to their woreda, so the template
+    // drops the columns they cannot choose (submit below fills them in). Same rule as the members page.
+    const zoneLimited = userScope && (userScope.isZonalAdmin || userScope.isBranchOfficer) && userScope.zoneId;
+    const woredaLimited = userScope && userScope.isWoredaAdmin && userScope.woredaId;
+    const area = locked
+      ? {
+          zone: zoneLimited ? getZoneName(userScope!.zoneId, userScope!.regionId) : undefined,
+          woreda: woredaLimited ? getWoredaName(userScope!.woredaId, userScope!.zoneId) : undefined,
+        }
+      : null;
+    return volunteerImportConfig(importRegions, locked, area, catalog);
+  };
+
   const downloadTemplate = async () => {
     try {
-      const wb = await buildTemplateWorkbook(volunteerImportConfig());
+      const wb = await buildTemplateWorkbook(buildVolunteerConfig(await locationCatalog.load()));
       await downloadWorkbook(wb, "volunteer_registration_template.xlsx");
       toast.success("Template downloaded. Open the Instructions sheet first.");
     } catch (err) {
@@ -461,7 +487,8 @@ export default function VolunteersPage() {
   };
 
   const importFlow = useImportFlow({
-    getConfig: volunteerImportConfig,
+    getConfig: buildVolunteerConfig,
+    regions: (regions.length > 0 ? regions : DEFAULT_REGIONS).map((r) => ({ id: Number(r.id), name: r.name })),
     fileLabel: "volunteer_import",
     batchSize: 1,
     submit: async ([item]) => {
@@ -473,6 +500,9 @@ export default function VolunteersPage() {
       if (clean.orgName) interests.push(`OrgName:${clean.orgName}`);
       if (clean.orgType) interests.push(`OrgType:${clean.orgType}`);
 
+      // No Zone / Woreda column for a zonal or woreda admin: their own area applies to every row.
+      const zoneForRow = clean.zoneId || (userScope && (userScope.isZonalAdmin || userScope.isBranchOfficer || userScope.isWoredaAdmin) ? userScope.zoneId : "") || "";
+      const woredaForRow = clean.woredaId || (userScope?.isWoredaAdmin ? userScope.woredaId : "") || "";
       await api.post("/auth/register/volunteer", {
         first_name: clean.firstName,
         father_name: clean.fatherName,
@@ -480,7 +510,9 @@ export default function VolunteersPage() {
         phone_number: clean.phone,
         email: clean.email || "",
         password: `ERCS@${clean.phone.replace(/\D/g, "").slice(-4)}`,
-        region: Number(importRegion) || 1,
+        region: Number(clean.region) || Number(userScope?.regionNumber || userScope?.regionId) || 1,
+        zone_id: zoneForRow,
+        woreda_id: woredaForRow,
         role: 5,
         gender: clean.gender,
         date_of_birth: clean.dob || "",
@@ -492,6 +524,8 @@ export default function VolunteersPage() {
         interests,
         metadata: JSON.stringify({
           source: "volunteer_excel_import",
+          ...(zoneForRow ? { zone_id: zoneForRow } : {}),
+          ...(woredaForRow ? { woreda_id: woredaForRow } : {}),
           imported_at: new Date().toISOString(),
           source_row_number: row.rowNumber,
           nullable_columns: row.values,
@@ -846,16 +880,6 @@ export default function VolunteersPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                <select
-                    value={importRegion}
-                    onChange={(e) => setImportRegion(e.target.value)}
-                    aria-label="Region for imported volunteers"
-                    className="h-10 min-w-[180px] rounded-xl border border-gray-200 bg-white px-3 text-xs font-black outline-none"
-                >
-                    {((regions && regions.length > 0) ? regions : DEFAULT_REGIONS).map(region => (
-                        <option key={region.id} value={region.id}>{region.name}</option>
-                    ))}
-                </select>
                 <label className="h-10 px-5 rounded-xl border border-gray-200 bg-white font-black text-xs flex items-center justify-center gap-2 cursor-pointer hover:bg-gray-50 transition-colors">
                     {importFlow.state.stage === "reading" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
                     Choose Excel
@@ -867,7 +891,7 @@ export default function VolunteersPage() {
                         onChange={(e) => {
                             const file = e.target.files?.[0];
                             e.target.value = "";
-                            if (file) importFlow.openFile(file);
+                            if (file) locationCatalog.load().then(() => importFlow.openFile(file));
                         }}
                     />
                 </label>

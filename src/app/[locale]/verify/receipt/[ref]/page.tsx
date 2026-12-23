@@ -16,6 +16,20 @@ interface ReceiptCheck {
   amount?: number;
   currency?: string;
   payer_name?: string;
+  invoice_number?: string;
+  issued_at?: string;
+  payer_phone?: string;
+  payer_email?: string;
+  ercs_id?: string;
+  payment_method?: string;
+  description?: string;
+}
+
+/** The date as printed on the receipt, or the raw text if it is not a date. */
+function receiptDate(value?: string): string {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
 }
 
 export default function ReceiptVerificationPage() {
@@ -106,10 +120,37 @@ export default function ReceiptVerificationPage() {
                   <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.purpose}</dt>
                   <dd className="font-black text-gray-900">{purposeLabel[data?.purpose || ""] || data?.purpose || t.verify.na}</dd>
                 </div>
+                {data?.invoice_number && (
+                  <div className="bg-gray-50 p-6 rounded-[32px] space-y-1">
+                    <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.invoiceNumber}</dt>
+                    <dd className="font-mono text-sm font-black text-gray-900 break-all">{data.invoice_number}</dd>
+                  </div>
+                )}
+                {data?.issued_at && (
+                  <div className="bg-gray-50 p-6 rounded-[32px] space-y-1">
+                    <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.date}</dt>
+                    <dd className="font-black text-gray-900">{receiptDate(data.issued_at)}</dd>
+                  </div>
+                )}
                 <div className="bg-gray-50 p-6 rounded-[32px] space-y-1 col-span-2">
                   <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.paidBy}</dt>
                   <dd className="font-black text-gray-900">{data?.payer_name || t.receiptVerify.anonymous}</dd>
+                  {data?.ercs_id && <dd className="font-mono text-xs font-bold text-gray-600">{t.receiptVerify.memberId}: {data.ercs_id}</dd>}
+                  {data?.payer_phone && <dd className="text-xs font-bold text-gray-600">{t.receiptVerify.phone}: {data.payer_phone}</dd>}
+                  {data?.payer_email && <dd className="text-xs font-bold text-gray-600 break-all">{t.receiptVerify.email}: {data.payer_email}</dd>}
                 </div>
+                {data?.payment_method && (
+                  <div className="bg-gray-50 p-6 rounded-[32px] space-y-1 col-span-2">
+                    <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.paymentMethod}</dt>
+                    <dd className="font-black text-gray-900">{data.payment_method}</dd>
+                  </div>
+                )}
+                {data?.description && (
+                  <div className="bg-gray-50 p-6 rounded-[32px] space-y-1 col-span-2">
+                    <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.description}</dt>
+                    <dd className="font-black text-gray-900">{data.description}</dd>
+                  </div>
+                )}
                 <div className="bg-gray-50 p-6 rounded-[32px] space-y-1 col-span-2">
                   <dt className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{t.receiptVerify.reference}</dt>
                   <dd className="font-mono text-xs font-bold text-gray-900 break-all">{data?.tx_ref}</dd>

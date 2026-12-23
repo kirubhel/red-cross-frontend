@@ -167,14 +167,10 @@ export const ETHIOPIA_LOCATION_DATA: Record<string, { zones: { id: string, name:
       { id: "ZONE_gm_city", name: "Gambela City" },
     ]
   },
+  // Harari has a regional branch only: one internal zone, the real woredas sit under it.
   "REGION_harari": {
     zones: [
-      { id: "ZONE_hr_city", name: "Harar City" },
-      { id: "ZONE_hr_amir_nur", name: "Amir Nur" },
-      { id: "ZONE_hr_abadir", name: "Abadir" },
-      { id: "ZONE_hr_shenkor", name: "Shenkor" },
-      { id: "ZONE_hr_sofi", name: "Sofi" },
-      { id: "ZONE_hr_erer", name: "Erer" },
+      { id: "ZONE_harari", name: "Harari" },
     ]
   },
   "REGION_sidama": {
@@ -232,6 +228,19 @@ export const ZONE_WOREDA_DATA: Record<string, { id: string, name: string }[]> = 
     "ZONE_aa_addis_ketema": makeStandardWoredas("aa_addis_ketema", 10),
     "ZONE_aa_lemi_kura": makeStandardWoredas("aa_lemi_kura", 10),
 
+    // Harari: the single internal zone (see migration 000043) and its official woredas.
+    "ZONE_harari": [
+        { id: "WOREDA_harari_sofi", name: "Sofi" },
+        { id: "WOREDA_harari_shenkor", name: "Shenkor" },
+        { id: "WOREDA_harari_jinela", name: "Jinela" },
+        { id: "WOREDA_harari_hakim", name: "Hakim" },
+        { id: "WOREDA_harari_erer_hr", name: "Erer (HR)" },
+        { id: "WOREDA_harari_dire_teyara", name: "Dire Teyara" },
+        { id: "WOREDA_harari_amir_nur", name: "Amir Nur" },
+        { id: "WOREDA_harari_aboker", name: "Aboker" },
+        { id: "WOREDA_harari_abadir", name: "Abadir" },
+    ],
+
     // Regional Zones with specific woredas
     "ZONE_am_north_gondar": [
         { id: "WOREDA_am_ng_gondar", name: "Gondar Zuria" },
@@ -261,6 +270,13 @@ export const ZONE_WOREDA_DATA: Record<string, { id: string, name: string }[]> = 
         { id: "WOREDA_tg_mk_07", name: "Woreda 07" },
     ]
 };
+
+/** Regions with a regional branch only: no zone is asked, one internal zone holds the woredas. */
+export const ZONELESS_REGIONS: Record<number, string> = { 11: "ZONE_harari" };
+
+/** Internal zone id for a region that has no zonal branch, or "" when the region has zones. */
+export const zonelessZoneId = (regionId: number | string | null | undefined): string =>
+  ZONELESS_REGIONS[Number(regionId)] || "";
 
 export const getWoredasForZone = (zoneId: string) => {
   if (ZONE_WOREDA_DATA[zoneId] && ZONE_WOREDA_DATA[zoneId].length > 0) {

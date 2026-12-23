@@ -19,6 +19,8 @@ import { toast } from "sonner";
 import { AddMemberModal } from "@/components/admin/AddMemberModal";
 import { ImportReviewDialog } from "@/components/admin/ImportReviewDialog";
 import { useImportFlow } from "@/components/admin/useImportFlow";
+import { useLocationCatalog } from "@/components/admin/useLocationCatalog";
+import { useZoneWoredaOptions } from "@/components/admin/useZoneWoredaOptions";
 import { buildTemplateWorkbook, downloadWorkbook } from "@/lib/excel-import";
 import { memberImportConfig, corporateMemberImportConfig } from "@/lib/import-columns";
 import { getUserScope, type UserScope } from "@/lib/auth-scope";
@@ -28,7 +30,7 @@ import { memberPaymentChannel, registrationSource } from "@/lib/payment-source";
 
 // Zone filter value for people with no zone on record (the API matches it to an empty zone).
 const ZONE_NOT_RECORDED = "__none__";
-import { ETHIOPIA_LOCATION_DATA, REGIONS as REGION_CATALOG, getWoredasForZone, getWoredaName, getZoneName } from "@/lib/constants";
+import { ETHIOPIA_LOCATION_DATA, REGIONS as REGION_CATALOG, getWoredasForZone, getWoredaName, getZoneName, zonelessZoneId, resolveRegionId } from "@/lib/constants";
 
 type Member = {
   id: string;
@@ -149,7 +151,7 @@ export default function MembersPage() {
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
-  const [editForm, setEditForm] = useState({ first_name: "", father_name: "", grandfather_name: "", phone_number: "", email: "", gender: "", date_of_birth: "" });
+  const [editForm, setEditForm] = useState({ first_name: "", father_name: "", grandfather_name: "", phone_number: "", email: "", gender: "", date_of_birth: "", zone_id: "", woreda_id: "" });
 
   const startEditing = (m: Member) => {
     setEditForm({
@@ -160,6 +162,9 @@ export default function MembersPage() {
       email: m.email || "",
       gender: (m.gender || "").toUpperCase(),
       date_of_birth: String((m as any).date_of_birth || "").slice(0, 10),
+      // Harari has one internal zone; older records still carry the old pseudo-zone ids.
+      zone_id: zonelessZoneId(resolveRegionId(m.region, REGION_CATALOG)) || m.zone_id || "",
+      woreda_id: m.woreda_id || "",
     });
     setEditing(true);
   };
@@ -178,6 +183,9 @@ export default function MembersPage() {
         const v = editForm[k].trim();
         if (v) payload[k] = v;
       });
+      // Zonal / woreda admins are pinned to their area by the server; do not send what they cannot change.
+      if (isZoneLocked) delete payload.zone_id;
+      if (isWoredaLocked) delete payload.woreda_id;
       const res = await api.put(`/person/${selectedMember.id}`, payload);
       const p = res.data?.person || {};
       // Merge only what this form edits; the response encodes region as an enum name.
@@ -189,6 +197,8 @@ export default function MembersPage() {
         email: p.email ?? editForm.email,
         gender: p.gender ?? editForm.gender,
         date_of_birth: p.date_of_birth ?? editForm.date_of_birth,
+        zone_id: p.zone_id || editForm.zone_id || selectedMember.zone_id,
+        woreda_id: p.woreda_id || editForm.woreda_id || selectedMember.woreda_id,
       };
       setSelectedMember({ ...selectedMember, ...updated });
       setMembers((prev) => prev.map((m) => (m.id === selectedMember.id ? { ...m, ...updated } : m)));
@@ -213,11 +223,24 @@ export default function MembersPage() {
   // Zonal admins (and branch officers) are fixed to their zone, woreda admins to their woreda.
   const [isZoneLocked, setIsZoneLocked] = useState(false);
   const [isWoredaLocked, setIsWoredaLocked] = useState(false);
+
+  // Zone and Woreda in the edit form: Region (fixed) -> Zone -> Woreda; Harari skips Zone.
+  const editRegionId = selectedMember ? resolveRegionId(selectedMember.region, REGION_CATALOG) : 0;
+  const editInternalZone = zonelessZoneId(editRegionId);
+  const editAskZone = editing && !isZoneLocked && !isWoredaLocked && !editInternalZone;
+  const editAskWoreda = editing && !isWoredaLocked;
+  const editZoneId = (isZoneLocked && userScope?.zoneId) || editInternalZone || editForm.zone_id;
+  const editLocations = useZoneWoredaOptions(editRegionId, editZoneId, editAskZone, editAskWoreda);
   const requestIdRef = useRef(0);
   // Zones and woredas come from the same catalogue the registration form uses, so the values
   // match what is stored on each person.
-  const zoneOptions = ETHIOPIA_LOCATION_DATA[REGION_CATALOG.find((r) => String(r.id) === regionFilter)?.value || ""]?.zones || [];
-  const woredaOptions = zoneFilter && zoneFilter !== ZONE_NOT_RECORDED ? getWoredasForZone(zoneFilter) : [];
+  // Harari has no zonal branch: the zone filter is hidden and its woredas list straight under the region.
+  const internalZone = zonelessZoneId(regionFilter);
+  const woredaZone = internalZone || zoneFilter;
+  // Live lists from the API (the ones officers maintain and registration shows); bundled lists only as a fallback.
+  const filterLocations = useZoneWoredaOptions(Number(regionFilter) || 0, woredaZone === ZONE_NOT_RECORDED ? "" : woredaZone, !internalZone, true);
+  const zoneOptions = filterLocations.zones;
+  const woredaOptions = filterLocations.woredas;
   const [pageSize, setPageSize] = useState(10);
   // Selected members can span pages, so keep their records here for copy/export.
   const selectedCache = useRef<Map<string, Member>>(new Map());
@@ -543,8 +566,10 @@ export default function MembersPage() {
     [regions]
   );
 
+  const locationCatalog = useLocationCatalog();
+
   // A regional admin imports into their own region only, so the template has no Region column.
-  const buildMemberConfig = () => {
+  const buildMemberConfig = (catalog = locationCatalog.get()) => {
     const lockedId = isRegionLocked && userScope ? Number(userScope.regionNumber || userScope.regionId) : 0;
     const locked = lockedId
       ? { id: lockedId, name: importRegions.find((r) => r.id === lockedId)?.name || userScope?.regionName || `Region ${lockedId}` }
@@ -559,7 +584,7 @@ export default function MembersPage() {
           woreda: woredaLimited ? getWoredaName(userScope!.woredaId, userScope!.zoneId) : undefined,
         }
       : null;
-    return memberImportConfig(importRegions, locked, area);
+    return memberImportConfig(importRegions, locked, area, catalog);
   };
 
   const importFlow = useImportFlow({
@@ -580,9 +605,20 @@ export default function MembersPage() {
         gender: clean.gender || "",
         region: Number(clean.region) || lockedId,
         membership_type: clean.membershipType,
+        profession: clean.occupation || "",
+        zone_id: clean.zoneId || "",
+        woreda_id: clean.woredaId || "",
+        // Same keys the registration form saves, so imported and online members look alike.
         metadata: JSON.stringify({
           ...(clean.organizationName ? { organization_name: clean.organizationName } : {}),
-          ...(clean.registrationDate ? { registration_date: clean.registrationDate } : {}),
+          ...(clean.zoneId ? { zone_id: clean.zoneId } : {}),
+          ...(clean.woredaId ? { woreda_id: clean.woredaId } : {}),
+          ...(clean.education ? { educationLevel: clean.education } : {}),
+          ...(clean.occupation ? { occupation: clean.occupation } : {}),
+          ...(clean.area ? { area: clean.area } : {}),
+          ...(clean.languages ? { languages: clean.languages } : {}),
+          ...(clean.kebele ? { kebele: clean.kebele } : {}),
+          registration_date: clean.registrationDate,
         }),
       }));
       const res = await api.post("/person/bulk", people);
@@ -593,7 +629,7 @@ export default function MembersPage() {
 
   const downloadTemplate = async () => {
     try {
-      const wb = await buildTemplateWorkbook(buildMemberConfig());
+      const wb = await buildTemplateWorkbook(buildMemberConfig(await locationCatalog.load()));
       await downloadWorkbook(wb, "ercs_member_import_template.xlsx");
       toast.success("Template downloaded. Open the Instructions sheet first.");
     } catch (err) {
@@ -616,7 +652,7 @@ export default function MembersPage() {
             woreda: woredaLimited ? getWoredaName(userScope!.woredaId, userScope!.zoneId) : undefined,
           }
         : null;
-      const wb = await buildTemplateWorkbook(corporateMemberImportConfig(importRegions, locked, area));
+      const wb = await buildTemplateWorkbook(corporateMemberImportConfig(importRegions, locked, area, await locationCatalog.load()));
       await downloadWorkbook(wb, "ercs_corporate_member_import_template.xlsx");
       toast.success("Corporate template downloaded. Open the Instructions sheet first.");
     } catch (err) {
@@ -628,7 +664,10 @@ export default function MembersPage() {
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) await importFlow.openFile(file);
+    if (file) {
+      await locationCatalog.load();
+      await importFlow.openFile(file);
+    }
   };
 
   const exportToPDF = () => {
@@ -818,6 +857,7 @@ export default function MembersPage() {
                   )}
                 </select>
               </div>
+              {!internalZone && (
               <div>
                 <label htmlFor="mf-zone" className={filterLabel}>Zone / sub-city</label>
                 <select
@@ -837,10 +877,11 @@ export default function MembersPage() {
                   )}
                 </select>
               </div>
+              )}
               <div>
                 <label htmlFor="mf-woreda" className={filterLabel}>Woreda</label>
-                <select id="mf-woreda" value={woredaFilter} onChange={(e) => setWoredaFilter(e.target.value)} disabled={isWoredaLocked || !zoneFilter || zoneFilter === ZONE_NOT_RECORDED} className={filterSelect}>
-                  <option value="">{zoneFilter && zoneFilter !== ZONE_NOT_RECORDED ? "All woredas" : "Choose a zone first"}</option>
+                <select id="mf-woreda" value={woredaFilter} onChange={(e) => setWoredaFilter(e.target.value)} disabled={isWoredaLocked || !woredaZone || woredaZone === ZONE_NOT_RECORDED} className={filterSelect}>
+                  <option value="">{woredaZone && woredaZone !== ZONE_NOT_RECORDED ? "All woredas" : "Choose a zone first"}</option>
                   {woredaOptions.map((w) => (
                     <option key={w.id} value={w.id}>{w.name}</option>
                   ))}
@@ -1330,6 +1371,35 @@ export default function MembersPage() {
                                         <option value="FEMALE">Female</option>
                                     </select>
                                 </label>
+                                {editAskZone && (
+                                    <label className="flex flex-col gap-1.5 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                                        Zone / Sub-city
+                                        <select
+                                            value={editForm.zone_id}
+                                            onChange={(e) => setEditForm((f) => ({ ...f, zone_id: e.target.value, woreda_id: "" }))}
+                                            className="h-10 rounded-lg bg-gray-50 border border-gray-200 px-3 text-xs font-bold text-black normal-case tracking-normal"
+                                        >
+                                            <option value="">Select zone</option>
+                                            {editForm.zone_id && !editLocations.zones.some((z) => z.id === editForm.zone_id) && (
+                                                <option value={editForm.zone_id}>{getZoneName(editForm.zone_id, editRegionId)}</option>
+                                            )}
+                                            {editLocations.zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+                                        </select>
+                                    </label>
+                                )}
+                                {editAskWoreda && editZoneId && (
+                                    <label className="flex flex-col gap-1.5 text-[10px] font-black text-gray-400 uppercase tracking-widest">
+                                        Woreda
+                                        <select
+                                            value={editLocations.woredas.some((w) => w.id === editForm.woreda_id) ? editForm.woreda_id : ""}
+                                            onChange={(e) => setEditForm((f) => ({ ...f, woreda_id: e.target.value }))}
+                                            className="h-10 rounded-lg bg-gray-50 border border-gray-200 px-3 text-xs font-bold text-black normal-case tracking-normal"
+                                        >
+                                            <option value="">{editForm.woreda_id && !editLocations.woredas.some((w) => w.id === editForm.woreda_id) ? "Select a real woreda (current one is not on the list)" : "Select woreda"}</option>
+                                            {editLocations.woredas.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                                        </select>
+                                    </label>
+                                )}
                                 <div className="sm:col-span-2 flex justify-end gap-3 pt-2">
                                     <Button type="button" variant="outline" onClick={() => setEditing(false)} className="rounded-xl h-10 font-black text-[10px] uppercase tracking-widest border-gray-200">
                                         Cancel
@@ -1475,6 +1545,8 @@ export default function MembersPage() {
             regions={regions}
             defaultRegion={userScope?.regionId}
             isRegionLocked={isRegionLocked}
+            lockedZoneId={isZoneLocked ? userScope?.zoneId : undefined}
+            lockedWoredaId={isWoredaLocked ? userScope?.woredaId : undefined}
         />
       )}
     </div>

@@ -66,6 +66,7 @@ import { ImportReviewDialog } from "@/components/admin/ImportReviewDialog";
 import { useImportFlow } from "@/components/admin/useImportFlow";
 import { buildTemplateWorkbook, downloadWorkbook } from "@/lib/excel-import";
 import { corporateMemberImportConfig } from "@/lib/import-columns";
+import { useLocationCatalog } from "@/components/admin/useLocationCatalog";
 type Organization = {
   id: string;
   /** 0 or missing: no region assigned yet. */
@@ -218,8 +219,10 @@ export default function AdminOrganizationsPage() {
     setCanAssignRegion(getUserScope().isSuperAdmin);
   }, []);
 
+  const locationCatalog = useLocationCatalog();
+
   const recordedMemberImport = useImportFlow({
-    getConfig: () => corporateMemberImportConfig(REGIONS.map((region) => ({ id: region.id, name: region.name }))),
+    getConfig: () => corporateMemberImportConfig(REGIONS.map((region) => ({ id: region.id, name: region.name })), null, null, locationCatalog.get()),
     regions: REGIONS.map((region) => ({ id: region.id, name: region.name })),
     fileLabel: "organization_members",
     batchSize: 25,
@@ -235,9 +238,13 @@ export default function AdminOrganizationsPage() {
         gender: clean.gender || "",
         region: Number(clean.region) || 0,
         membership_type: clean.membershipType,
+        zone_id: clean.zoneId || "",
+        woreda_id: clean.woredaId || "",
         metadata: JSON.stringify({
           organization_name: clean.organizationName || "",
-          ...(clean.registrationDate ? { registration_date: clean.registrationDate } : {}),
+          ...(clean.zoneId ? { zone_id: clean.zoneId } : {}),
+          ...(clean.woredaId ? { woreda_id: clean.woredaId } : {}),
+          registration_date: clean.registrationDate,
         }),
       }));
       const res = await api.post("/person/bulk", people);
@@ -247,8 +254,9 @@ export default function AdminOrganizationsPage() {
 
   const downloadRecordedMembersTemplate = async () => {
     try {
+      const catalog = await locationCatalog.load();
       const workbook = await buildTemplateWorkbook(
-        corporateMemberImportConfig(REGIONS.map((region) => ({ id: region.id, name: region.name })))
+        corporateMemberImportConfig(REGIONS.map((region) => ({ id: region.id, name: region.name })), null, null, catalog)
       );
       await downloadWorkbook(workbook, "ercs_corporate_member_import_template.xlsx");
       toast.success("Template downloaded. Fill it, then use Add to import the file.");
@@ -589,7 +597,10 @@ export default function AdminOrganizationsPage() {
               onChange={async (event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file) await recordedMemberImport.openFile(file);
+                if (file) {
+                  await locationCatalog.load();
+                  await recordedMemberImport.openFile(file);
+                }
               }}
             />
           </label>

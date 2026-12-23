@@ -8,6 +8,7 @@ import {
   type ParsedRow,
   type RegionOption,
 } from "./import-validation";
+import type { LocationCatalog } from "./location-catalog";
 
 export interface ImportConfig {
   /** Name of the data sheet, e.g. "Members". */
@@ -15,6 +16,11 @@ export interface ImportConfig {
   title: string;
   columns: ImportColumn[];
   regions?: RegionOption[];
+  /** Zones and woredas; written to a visible "Locations" sheet and used to check the Zone / Woreda columns. */
+  locations?: LocationCatalog;
+  /** Region every row goes to when the admin is locked to one (no Region column). */
+  lockedRegionId?: number;
+  lockedRegionName?: string;
   /** Extra lines for the instructions sheet. */
   notes?: string[];
 }
@@ -144,6 +150,27 @@ function writeListsSheet(wb: Workbook, config: ImportConfig): boolean {
   return true;
 }
 
+/** Plain reference sheet (Region | Zone | Woreda) so people can copy the exact spelling. */
+function writeLocationsSheet(wb: Workbook, config: ImportConfig) {
+  const { locations } = config;
+  if (!locations?.zones.length || !config.columns.some((c) => c.kind === "zone" || c.kind === "woreda")) return;
+  const ws = wb.addWorksheet("Locations", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.addRow(["Region", "Zone", "Woreda"]);
+  ws.getRow(1).font = { bold: true, color: { argb: COLORS.white } };
+  ["A1", "B1", "C1"].forEach((a) => (ws.getCell(a).fill = { type: "pattern", pattern: "solid", fgColor: { argb: COLORS.optionalHeader } }));
+  ws.getColumn(1).width = 26;
+  ws.getColumn(2).width = 30;
+  ws.getColumn(3).width = 30;
+  const regionName = new Map((config.regions || []).map((r) => [r.id, r.name]));
+  for (const zone of locations.zones) {
+    const region = regionName.get(zone.regionId) || (config.lockedRegionId === zone.regionId ? config.lockedRegionName || "Your region" : "");
+    if (!region) continue;
+    const woredas = locations.woredas.filter((w) => w.zoneId === zone.id);
+    if (!woredas.length) ws.addRow([region, zone.name, ""]);
+    woredas.forEach((w) => ws.addRow([region, zone.name, w.name]));
+  }
+}
+
 function writeInstructionsSheet(wb: Workbook, config: ImportConfig) {
   const ws = wb.addWorksheet(INSTRUCTIONS_SHEET, { pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   ws.getColumn(1).width = 28;
@@ -216,6 +243,7 @@ export async function buildTemplateWorkbook(config: ImportConfig): Promise<Workb
   writeInstructionsSheet(wb, config);
   const hasLists = writeListsSheet(wb, config);
   writeDataSheet(wb, config, hasLists);
+  writeLocationsSheet(wb, config);
   return wb;
 }
 
@@ -280,7 +308,7 @@ export async function readImportWorkbook(buffer: ArrayBuffer, config: ImportConf
   const wb: Workbook = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
 
-  const skip = new Set([INSTRUCTIONS_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase(), "helperlists"]);
+  const skip = new Set([INSTRUCTIONS_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase(), "locations", "helperlists"]);
   const ws =
     wb.worksheets.find((s) => s.name.toLowerCase() === config.sheetName.toLowerCase()) ||
     wb.worksheets.find((s) => !skip.has(s.name.toLowerCase()) && s.actualRowCount > 0);

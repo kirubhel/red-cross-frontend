@@ -368,7 +368,8 @@ const DEFAULT_VOLUNTEER_FIELDS: FormField[] = [
     { label: "High School Completed", value: "High School Completed" },
     { label: "Degree", value: "Degree" },
     { label: "Masters", value: "Masters" },
-    { label: "PHD", value: "PHD" }
+    { label: "PHD", value: "PHD" },
+    { label: "Other", value: "Other" }
   ]},
   { id: "educationalBackground", label: "Educational Background", type: "text", required: false, unique: false, placeholder: "e.g. B.Sc in Public Health, AAU", audience: "INDIVIDUAL" },
   { id: "area", label: "Area", type: "select", required: false, unique: false, placeholder: "Select Area", dataSource: "MANUAL", audience: "ALL", options: [
@@ -427,7 +428,8 @@ const DEFAULT_MEMBER_FIELDS: FormField[] = [
     { label: "High School Completed", value: "High School Completed" },
     { label: "Degree", value: "Degree" },
     { label: "Masters", value: "Masters" },
-    { label: "PHD", value: "PHD" }
+    { label: "PHD", value: "PHD" },
+    { label: "Other", value: "Other" }
   ]},
   { id: "educationalBackground", label: "Educational Background", type: "text", required: false, unique: false, placeholder: "e.g. B.Sc in Public Health, AAU", audience: "INDIVIDUAL" },
   { id: "area", label: "Area", type: "select", required: false, unique: false, placeholder: "Select Area", dataSource: "MANUAL", audience: "ALL", options: [

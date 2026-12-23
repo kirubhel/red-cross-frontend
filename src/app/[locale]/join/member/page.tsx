@@ -33,7 +33,8 @@ import DateOfBirthPicker from "@/components/ui/date-of-birth-picker";
 import RegistrationDateDisplay from "@/components/ui/registration-date-display";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
-import { REGIONS, REGION_MAP_VALUE_TO_ID, GENDER_OPTIONS, ETHIOPIA_LOCATION_DATA, ZONE_WOREDA_DATA, getWoredasForZone } from "@/lib/constants";
+import { REGIONS, REGION_MAP_VALUE_TO_ID, GENDER_OPTIONS, ETHIOPIA_LOCATION_DATA, ZONE_WOREDA_DATA, getWoredasForZone, zonelessZoneId } from "@/lib/constants";
+import { EDUCATION_OTHER, educationToSave, isEducationLevelField } from "@/lib/education";
 import { useLanguage } from "@/context/LanguageContext";
 import { fieldLabel, fieldPlaceholder, optionLabel } from "@/lib/form-i18n";
 import { fillCopy } from "@/lib/ui-copy";
@@ -227,6 +228,13 @@ function MemberRegistrationContent() {
   useEffect(() => {
     if (formData.region && formData.country === "ET") {
       const regionId = REGION_MAP_VALUE_TO_ID[formData.region];
+      const internalZone = zonelessZoneId(regionId);
+      if (internalZone) {
+        // No zonal branch: skip the zone question, keep one internal zone_id for storage.
+        setZones(ETHIOPIA_LOCATION_DATA[formData.region]?.zones || []);
+        setFormData((prev: any) => (prev.zone === internalZone ? prev : { ...prev, zone: internalZone, woreda: "" }));
+        return;
+      }
       api.get(`/location/zones?region_id=${regionId}`).then(res => {
         if (res.data?.zones && res.data.zones.length > 0) {
           setZones(res.data.zones);
@@ -342,7 +350,13 @@ function MemberRegistrationContent() {
         const flab = (f.label || "").toLowerCase();
         return (fid.includes("education") || flab.includes("education")) && !fid.includes("background") && !flab.includes("background") && !fid.includes("study") && !flab.includes("study");
       });
-      const eduVal = eduField ? String(formData[eduField.id] || "") : "";
+      const eduId = eduField ? eduField.id : "educationLevel";
+      if (eduField && formData[eduId] === EDUCATION_OTHER && !String(formData[`${eduId}Other`] || "").trim()) {
+        setError(t.fields.placeholders.educationOther);
+        return;
+      }
+      // "Other" is saved as the text the person typed.
+      const eduVal = eduField ? educationToSave(String(formData[eduId] || ""), String(formData[`${eduId}Other`] || "")) : "";
       if (eduVal && !/below primary|primary school|none|illiterate/i.test(eduVal)) {
         const studyField = formConfig.find((f: any) => {
           const fid = (f.id || "").toLowerCase();
@@ -409,6 +423,15 @@ function MemberRegistrationContent() {
         const regDate = formData.registrationDate || new Date().toISOString().split("T")[0];
         const extractedGender = getVal("gender");
         
+        // Form details beyond the core record, saved under the same keys the Excel import uses.
+        const memberDetailsMetadata = () => {
+            const eduField = formConfig.find(isEducationLevelField);
+            const eduId = eduField ? eduField.id : "educationLevel";
+            const education = educationToSave(String(formData[eduId] || ""), String(formData[`${eduId}Other`] || ""));
+            const details: Record<string, string> = { educationLevel: education, occupation: formData.occupation, area: formData.area, languages: formData.languages, kebele: formData.kebele };
+            return Object.fromEntries(Object.entries(details).filter(([, v]) => v && String(v).trim()).map(([k, v]) => [k, String(v).trim()]));
+        };
+
         const regionId = formData.country === "ET" ? (REGION_MAP_VALUE_TO_ID[formData.region] || 1) : 14;
         const finalAddress = formData.country === "ET" ? "" : formData.internationalAddress;
 
@@ -445,12 +468,14 @@ function MemberRegistrationContent() {
                 region: regionId,
                 role: 6,
                 membershipType: formData.membershipType,
+                profession: formData.occupation || "",
                 metadata: JSON.stringify({
                     country: formData.country,
                     international_address: finalAddress,
                     zone_id: formData.zone,
                     woreda_id: formData.woreda,
                     registration_date: regDate,
+                    ...memberDetailsMetadata(),
                     custom_payment_amount: numCustomAmt,
                     base_plan_amount: basePlanAmount,
                     ...(formData.registerOnBehalf && formData.payerPhone && {
@@ -636,7 +661,7 @@ function MemberRegistrationContent() {
       )}
       {(formData.country === 'ET' || !formData.country) && !formData.region && <div className="hidden md:block" />}
 
-      {(formData.country === 'ET' || !formData.country) && formData.region && (
+      {(formData.country === 'ET' || !formData.country) && formData.region && !zonelessZoneId(REGION_MAP_VALUE_TO_ID[formData.region]) && (
         <motion.div key="core-zone" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 group md:col-span-1">
           <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">
             {t.fields.labels.zone} <span className="text-[#ED1C24] text-xs">*</span>
@@ -887,6 +912,16 @@ function MemberRegistrationContent() {
             />
           )}
         </div>
+        {isEducationLevelField(field) && formData[field.id] === EDUCATION_OTHER && (
+          <Input
+            id={`${field.id}Other`}
+            required
+            className="mt-2 h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black focus:ring-2 focus:ring-[#ED1C24]/10 px-6 transition-all text-xs"
+            placeholder={t.fields.placeholders.educationOther}
+            value={formData[`${field.id}Other`] || ""}
+            onChange={handleChange}
+          />
+        )}
       </div>
     );
   };

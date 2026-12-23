@@ -87,7 +87,7 @@ export function useImportFlow(options: Options) {
         blocking = "No data rows found. Fill in the template starting from row 2.";
       }
 
-      const checked = blocking ? [] : validateRows(config.columns, read.rows, { regions });
+      const checked = blocking ? [] : validateRows(config.columns, read.rows, { regions, locations: config.locations, lockedRegionId: config.lockedRegionId });
       setState({
         ...EMPTY,
         stage: "review",

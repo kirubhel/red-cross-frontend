@@ -31,7 +31,8 @@ import DateOfBirthPicker from "@/components/ui/date-of-birth-picker";
 import RegistrationDateDisplay from "@/components/ui/registration-date-display";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api";
-import { REGIONS, REGION_MAP_VALUE_TO_ID, GENDER_OPTIONS, ETHIOPIA_LOCATION_DATA, ZONE_WOREDA_DATA, getWoredasForZone } from "@/lib/constants";
+import { REGIONS, REGION_MAP_VALUE_TO_ID, GENDER_OPTIONS, ETHIOPIA_LOCATION_DATA, ZONE_WOREDA_DATA, getWoredasForZone, zonelessZoneId } from "@/lib/constants";
+import { EDUCATION_OTHER, educationToSave, isEducationLevelField } from "@/lib/education";
 import { useLanguage } from "@/context/LanguageContext";
 import { fieldLabel, fieldPlaceholder, optionLabel } from "@/lib/form-i18n";
 import { fillCopy } from "@/lib/ui-copy";
@@ -186,6 +187,13 @@ export default function VolunteerJoinPage() {
   useEffect(() => {
     if (formData.region && formData.country === "ET") {
       const regionId = REGION_MAP_VALUE_TO_ID[formData.region];
+      const internalZone = zonelessZoneId(regionId);
+      if (internalZone) {
+        // No zonal branch: skip the zone question, keep one internal zone_id for storage.
+        setZones(ETHIOPIA_LOCATION_DATA[formData.region]?.zones || []);
+        setFormData((prev: any) => (prev.zone === internalZone ? prev : { ...prev, zone: internalZone, woreda: "" }));
+        return;
+      }
       api.get(`/location/zones?region_id=${regionId}`).then(res => {
         if (res.data?.zones && res.data.zones.length > 0) {
           setZones(res.data.zones);
@@ -331,7 +339,13 @@ export default function VolunteerJoinPage() {
             const flab = (f.label || "").toLowerCase();
             return (fid.includes("education") || flab.includes("education")) && !fid.includes("background") && !flab.includes("background") && !fid.includes("study") && !flab.includes("study");
         });
-        const eduVal = eduField ? String(formData[eduField.id] || "") : String(formData.educationLevel || "");
+        const eduId = eduField ? eduField.id : "educationLevel";
+        if (formData[eduId] === EDUCATION_OTHER && !String(formData[`${eduId}Other`] || "").trim()) {
+            setError(t.fields.placeholders.educationOther);
+            return;
+        }
+        // "Other" is saved as the text the person typed.
+        const eduVal = educationToSave(String(formData[eduId] || ""), String(formData[`${eduId}Other`] || ""));
         if (eduVal && !/below primary|primary school|none|illiterate/i.test(eduVal)) {
             const studyField = formConfig.find((f: any) => {
                 const fid = (f.id || "").toLowerCase();
@@ -397,9 +411,15 @@ export default function VolunteerJoinPage() {
                 });
             }
 
+            const educationField = Array.isArray(formConfig) ? formConfig.find(isEducationLevelField) : undefined;
+            const educationId = educationField ? educationField.id : "educationLevel";
+            const educationValue = educationToSave(String(formData[educationId] || ""), String(formData[`${educationId}Other`] || ""));
+            if (formData[educationId] !== undefined) metadataObj[educationId] = educationValue;
+            delete metadataObj[`${educationId}Other`];
+
             const interests = [];
             if (formData.area) interests.push(`Area:${formData.area}`);
-            if (formData.educationLevel) interests.push(`Education:${formData.educationLevel}`);
+            if (educationValue) interests.push(`Education:${educationValue}`);
             if (formData.organizationName) interests.push(`OrgName:${formData.organizationName}`);
             if (formData.organizationType) interests.push(`OrgType:${formData.organizationType}`);
 
@@ -657,7 +677,7 @@ export default function VolunteerJoinPage() {
                                                           )}
                                                           {formData.country === 'ET' && !formData.region && <div className="hidden md:block" />}
 
-                                                          {formData.country === 'ET' && formData.region && (
+                                                          {formData.country === 'ET' && formData.region && !zonelessZoneId(REGION_MAP_VALUE_TO_ID[formData.region]) && (
                                                               <motion.div key={`${field.id}-zone`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-1 group md:col-span-1">
                                                                   <Label className="text-[9px] font-black uppercase tracking-widest text-black/40 ml-1 group-focus-within:text-[#ED1C24] transition-colors">{t.fields.labels.zone} <span className="text-[#ED1C24] text-xs">*</span></Label>
                                                                   <select 
@@ -783,6 +803,17 @@ export default function VolunteerJoinPage() {
                                                               />
                                                           )}
                                                       </div>
+
+                                                      {isEducationLevelField(field) && formData[field.id] === EDUCATION_OTHER && (
+                                                        <Input
+                                                          id={`${field.id}Other`}
+                                                          required
+                                                          className="mt-2 h-10 rounded-lg bg-gray-50 border-none font-bold placeholder:text-black/30 text-black focus:ring-2 focus:ring-[#ED1C24]/10 px-6 transition-all text-xs"
+                                                          placeholder={t.fields.placeholders.educationOther}
+                                                          value={formData[`${field.id}Other`] || ""}
+                                                          onChange={handleChange}
+                                                        />
+                                                      )}
                                                   </div>
                                               );
                                           };

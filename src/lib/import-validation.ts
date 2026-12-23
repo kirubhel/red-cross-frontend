@@ -1,7 +1,10 @@
 // Pure validation for the Excel member / volunteer imports.
 // Nothing here touches Excel or the DOM, so it can be unit-tested on its own.
 
-export type ColumnKind = "text" | "name" | "phone" | "email" | "date" | "list" | "yesno" | "region";
+import { resolveWoreda, resolveZone, woredasOfZone, type LocationCatalog } from "./location-catalog.ts";
+import { zonelessZoneId } from "./constants.ts";
+
+export type ColumnKind = "text" | "name" | "phone" | "email" | "date" | "list" | "yesno" | "region" | "zone" | "woreda";
 
 export interface ImportColumn {
   key: string;
@@ -11,6 +14,11 @@ export interface ImportColumn {
   kind: ColumnKind;
   /** Old header names that still map to this column, so earlier files keep working. */
   aliases?: string[];
+  /**
+   * For a free-text column that only applies when another column holds "Other" (Education Level
+   * -> "Other education"): it is required then, and the typed text replaces the word "Other".
+   */
+  otherFor?: string;
   /** Canonical values for `list` columns. */
   options?: string[];
   /** Extra spellings accepted for a list value, e.g. m -> Male. */
@@ -144,12 +152,17 @@ function resolveRegion(input: string, regions: RegionOption[]): RegionOption | n
 
 export interface ValidationContext {
   regions?: RegionOption[];
+  /** Zones and woredas to check the Zone / Woreda columns against. */
+  locations?: LocationCatalog;
+  /** Region every row belongs to when the file has no Region column (admin locked to a region). */
+  lockedRegionId?: number;
 }
 
 function validateCell(col: ImportColumn, raw: string, ctx: ValidationContext): { clean?: string; message?: string } {
   const value = raw.trim();
   if (!value) {
-    return col.required ? { message: "Required: this cell is empty." } : { clean: "" };
+    // Zone and Woreda are required except for regions without a zonal branch: validateRows decides.
+    return col.required && col.kind !== "zone" && col.kind !== "woreda" ? { message: "Required: this cell is empty." } : { clean: "" };
   }
   switch (col.kind) {
     case "name":
@@ -183,12 +196,80 @@ function validateCell(col: ImportColumn, raw: string, ctx: ValidationContext): {
       if (["no", "n", "0", "false"].includes(value.toLowerCase())) return { clean: "NO" };
       return { message: `"${value}" must be YES or NO.` };
     }
+    case "zone":
+    case "woreda":
+      // Checked against the region / zone of the same row in validateRows.
+      return { clean: value };
     case "region": {
       const regions = ctx.regions || [];
       const hit = resolveRegion(value, regions);
       return hit ? { clean: String(hit.id) } : { message: `"${value}" is not a known region. Pick one from the dropdown list.` };
     }
   }
+}
+
+/** "Other" in the list column needs the typed text; the typed text is what gets saved. */
+function applyOtherText(columns: ImportColumn[], clean: Record<string, string>, issues: CellIssue[]) {
+  for (const col of columns) {
+    if (!col.otherFor) continue;
+    const parent = columns.find((c) => c.key === col.otherFor);
+    if (!parent || issues.some((i) => i.key === parent.key) || clean[parent.key] !== "Other") continue;
+    if (issues.some((i) => i.key === col.key)) continue;
+    if (!clean[col.key]) {
+      issues.push({ key: col.key, column: col.label, message: `Required when ${parent.label} is Other: type the level.` });
+    } else {
+      clean[parent.key] = clean[col.key];
+    }
+  }
+}
+
+/**
+ * Turns the Zone and Woreda cells into catalogue ids (clean.zoneId, clean.woredaId).
+ * A region without a zonal branch (Harari) has no Zone cell: its one internal zone is used and only Woreda is asked.
+ */
+function resolveLocation(columns: ImportColumn[], clean: Record<string, string>, issues: CellIssue[], ctx: ValidationContext) {
+  const zoneCol = columns.find((c) => c.kind === "zone");
+  const woredaCol = columns.find((c) => c.kind === "woreda");
+  if (!ctx.locations || (!zoneCol && !woredaCol)) return;
+  const regionCol = columns.find((c) => c.kind === "region");
+  if (regionCol && issues.some((i) => i.key === regionCol.key)) return;
+  const regionId = Number(clean[regionCol?.key || ""]) || ctx.lockedRegionId || 0;
+  if (!regionId) return;
+  const regionName = ctx.regions?.find((r) => r.id === regionId)?.name || "this region";
+  const problem = (col: ImportColumn, message: string) => issues.push({ key: col.key, column: col.label, message });
+
+  let zoneId = zonelessZoneId(regionId);
+  if (!zoneId && zoneCol) {
+    const typed = clean[zoneCol.key];
+    if (!typed) {
+      problem(zoneCol, "Required: this cell is empty.");
+      if (woredaCol && !clean[woredaCol.key]) problem(woredaCol, "Required: this cell is empty.");
+      return;
+    }
+    const zone = resolveZone(ctx.locations, regionId, typed);
+    if (!zone) {
+      problem(zoneCol, `"${typed}" is not a zone of ${regionName}. Use a name from the Locations sheet.`);
+      return;
+    }
+    zoneId = zone.id;
+  }
+  if (!zoneId) return;
+  clean.zoneId = zoneId;
+
+  if (!woredaCol) return;
+  const typed = clean[woredaCol.key];
+  if (!typed) {
+    problem(woredaCol, "Required: this cell is empty.");
+    return;
+  }
+  const woreda = resolveWoreda(ctx.locations, zoneId, typed);
+  if (!woreda) {
+    const where = zonelessZoneId(regionId) ? regionName : `zone ${clean[zoneCol?.key || ""] || zoneId}`;
+    const count = woredasOfZone(ctx.locations, zoneId).length;
+    problem(woredaCol, `"${typed}" is not a woreda of ${where}${count ? "" : " (none are listed)"}. Use a name from the Locations sheet.`);
+    return;
+  }
+  clean.woredaId = woreda.id;
 }
 
 /**
@@ -210,6 +291,9 @@ export function validateRows(columns: ImportColumn[], rows: ParsedRow[], ctx: Va
         clean[col.key] = result.clean ?? "";
       }
     }
+
+    applyOtherText(columns, clean, issues);
+    resolveLocation(columns, clean, issues, ctx);
 
     for (const col of columns) {
       const bucket = seen[col.kind];
@@ -242,6 +326,10 @@ export function issueFromServerError(columns: ImportColumn[], message: string): 
   } else if (lower.includes("email")) {
     col = pick("email");
     if (lower.includes("already in use")) friendly = "This email is already registered in the system.";
+  } else if (lower.includes("woreda")) {
+    col = pick("woreda");
+  } else if (lower.includes("zone")) {
+    col = pick("zone");
   } else if (lower.includes("region")) {
     col = pick("region");
   } else if (lower.includes("date_of_birth") || lower.includes("date of birth") || lower.includes("invalid input syntax for type date") || lower.includes("date/time field")) {

@@ -1,6 +1,7 @@
 // Column definitions for the Excel imports. `required` here drives the red/grey colouring in
 // the template AND the row checks, so the colours always match what is enforced.
 import type { ImportColumn, RegionOption } from "./import-validation";
+import type { LocationCatalog } from "./location-catalog";
 import type { ImportConfig } from "./excel-import";
 
 const GENDER_SYNONYMS = { m: "male", f: "female", man: "male", woman: "female" };
@@ -14,6 +15,60 @@ export const MEMBERSHIP_TYPES = [
   "CORP_SPECIAL",
   "YOUTH",
 ];
+
+/** Same lists as the live registration forms; "Other" lets people type a level that is not listed. */
+export const EDUCATION_LEVELS = ["Below Primary School", "Primary School Completed", "High School Completed", "Degree", "Masters", "PHD", "Other"];
+
+const educationColumns = (required: boolean, example: string): ImportColumn[] => [
+  {
+    key: "education",
+    label: "Education Level",
+    required,
+    kind: "list",
+    options: EDUCATION_LEVELS,
+    aliases: ["EducationLevel", "Education"],
+    width: 26,
+    help: "Highest level completed. Pick from the dropdown list, or choose Other and type it in the next column.",
+    example,
+  },
+  {
+    key: "educationOther",
+    label: "Other Education Level",
+    required: false,
+    kind: "text",
+    otherFor: "education",
+    aliases: ["Education Other", "Other Education"],
+    width: 26,
+    help: "Only when Education Level is Other: type the level here (required then).",
+    example: "Diploma",
+  },
+];
+
+/** Zone and Woreda, unless the admin is already limited to a zone or woreda (the server fills those in). */
+function locationColumns(lockedArea?: { zone?: string; woreda?: string } | null): ImportColumn[] {
+  if (lockedArea?.zone || lockedArea?.woreda) return [];
+  return [
+    {
+      key: "zone",
+      label: "Zone",
+      required: true,
+      kind: "zone",
+      aliases: ["Zone / Sub-city", "Sub-city", "Subcity"],
+      width: 26,
+      help: "Zone or sub-city of the region, spelled as on the Locations sheet. Leave empty for Harari (it has no zones).",
+      example: "Bole",
+    },
+    {
+      key: "woreda",
+      label: "Woreda",
+      required: true,
+      kind: "woreda",
+      width: 24,
+      help: "Woreda of that zone, spelled as on the Locations sheet. For Harari this is the only area to fill in.",
+      example: "Woreda 03",
+    },
+  ];
+}
 
 function lockedNote(region: string, area?: { zone?: string; woreda?: string } | null): string {
   const where = [region, area?.zone && `${area.zone} zone`, area?.woreda].filter(Boolean).join(" / ");
@@ -30,7 +85,8 @@ function lockedNote(region: string, area?: { zone?: string; woreda?: string } | 
 export function memberImportConfig(
   regions: RegionOption[],
   lockedRegion?: RegionOption | null,
-  lockedArea?: { zone?: string; woreda?: string } | null
+  lockedArea?: { zone?: string; woreda?: string } | null,
+  locations?: LocationCatalog
 ): ImportConfig {
   const columns: ImportColumn[] = [
     { key: "firstName", label: "First Name", required: true, kind: "name", width: 20, help: "Given name. Letters only.", example: "Abebe" },
@@ -70,11 +126,11 @@ export function memberImportConfig(
     {
       key: "registrationDate",
       label: "Registration Date",
-      required: false,
+      required: true,
       kind: "date",
       aliases: ["Date of Registration", "Registered Date", "Date Registered"],
       width: 18,
-      help: "Date the member joined, YYYY-MM-DD. Leave empty to use today.",
+      help: "Date the member joined, YYYY-MM-DD (or DD/MM/YYYY).",
       example: "2024-03-15",
     },
     {
@@ -88,6 +144,11 @@ export function memberImportConfig(
       help: "MALE or FEMALE (pick from the dropdown).",
       example: "MALE",
     },
+    ...educationColumns(false, "Degree"),
+    { key: "occupation", label: "Occupation", required: false, kind: "text", aliases: ["Profession"], width: 22, help: "Job or profession.", example: "Teacher" },
+    { key: "area", label: "Area", required: false, kind: "list", options: ["URBAN", "RURAL"], width: 12, help: "URBAN or RURAL.", example: "URBAN" },
+    { key: "languages", label: "Languages", required: false, kind: "text", width: 24, help: "Languages spoken, separated by commas.", example: "Amharic, English" },
+    { key: "kebele", label: "Kebele", required: false, kind: "text", width: 26, help: "Kebele / house number.", example: "Kebele 03, House 405" },
   ];
   if (!lockedRegion) {
     columns.push({
@@ -101,6 +162,7 @@ export function memberImportConfig(
       example: regions[0] ? `${regions[0].id} - ${regions[0].name}` : "1 - Addis Ababa",
     });
   }
+  columns.push(...locationColumns(lockedArea));
   columns.push({
     key: "membershipType",
     label: "Membership Type",
@@ -118,6 +180,9 @@ export function memberImportConfig(
     title: "Ethiopian Red Cross: Member import",
     columns,
     regions: lockedRegion ? undefined : regions,
+    locations,
+    lockedRegionId: lockedRegion?.id,
+    lockedRegionName: lockedRegion?.name,
     notes: lockedRegion ? [lockedNote(lockedRegion.name, lockedArea)] : undefined,
   };
 }
@@ -128,10 +193,13 @@ const CORPORATE_TYPES = ["CORP_REGULAR", "CORP_HIGH", "CORP_SPECIAL"];
 export function corporateMemberImportConfig(
   regions: RegionOption[],
   lockedRegion?: RegionOption | null,
-  lockedArea?: { zone?: string; woreda?: string } | null
+  lockedArea?: { zone?: string; woreda?: string } | null,
+  locations?: LocationCatalog
 ): ImportConfig {
-  const base = memberImportConfig(regions, lockedRegion, lockedArea);
-  const columns = base.columns.map((column) =>
+  const base = memberImportConfig(regions, lockedRegion, lockedArea, locations);
+  // Personal details of an individual do not apply to an organization.
+  const personal = new Set(["education", "educationOther", "occupation", "area", "languages", "kebele"]);
+  const columns = base.columns.filter((column) => !personal.has(column.key)).map((column) =>
     column.key === "membershipType"
       ? {
           ...column,
@@ -164,9 +232,13 @@ export function corporateMemberImportConfig(
 
 const OCCUPATIONS = ["Farmer", "Business Person", "Civil Servant", "House Wife", "Military", "NGO", "Self Employed", "Student", "Police", "Diplomat", "Others"];
 const ORG_TYPES = ["Government", "Ngo", "Private", "Association"];
-const EDUCATION = ["Below Primary School", "Primary School Completed", "High School Completed", "Degree", "Masters", "PHD"];
 
-export function volunteerImportConfig(): ImportConfig {
+export function volunteerImportConfig(
+  regions: RegionOption[],
+  lockedRegion?: RegionOption | null,
+  lockedArea?: { zone?: string; woreda?: string } | null,
+  locations?: LocationCatalog
+): ImportConfig {
   const yesNo = (key: string, label: string): ImportColumn => ({
     key,
     label,
@@ -215,7 +287,7 @@ export function volunteerImportConfig(): ImportConfig {
     { key: "occupation", label: "Occupation", required: false, kind: "list", options: OCCUPATIONS, aliases: ["Profession"], width: 20, help: "Pick from the dropdown list.", example: "NGO" },
     { key: "orgName", label: "Organization Name", required: false, kind: "text", aliases: ["OrganizationName"], width: 24, help: "Where the volunteer works or studies.", example: "ERCS" },
     { key: "orgType", label: "Organization Type", required: false, kind: "list", options: ORG_TYPES, aliases: ["OrganizationType"], width: 20, help: "Pick from the dropdown list.", example: "Ngo" },
-    { key: "education", label: "Education Level", required: true, kind: "list", options: EDUCATION, aliases: ["EducationLevel", "Education"], width: 26, help: "Highest level completed. Pick from the dropdown list.", example: "Degree" },
+    ...educationColumns(true, "Degree"),
     { key: "area", label: "Area", required: false, kind: "list", options: ["URBAN", "RURAL"], width: 12, help: "URBAN or RURAL.", example: "URBAN" },
     { key: "languages", label: "Languages", required: false, kind: "text", width: 24, help: "Languages spoken, separated by commas.", example: "Amharic, English" },
     { key: "kebele", label: "Kebele", required: false, kind: "text", width: 26, help: "Kebele / house address.", example: "Kebele 03, House 405" },
@@ -225,10 +297,31 @@ export function volunteerImportConfig(): ImportConfig {
     yesNo("professional", "Professional"),
     yesNo("leadership", "Leadership"),
   ];
+  if (!lockedRegion) {
+    columns.splice(columns.findIndex((c) => c.key === "email") + 1, 0, {
+      key: "region",
+      label: "Region",
+      required: true,
+      kind: "region",
+      aliases: ["Region (Select from list)"],
+      width: 30,
+      help: "Pick the region from the dropdown list.",
+      example: regions[0] ? `${regions[0].id} - ${regions[0].name}` : "1 - Addis Ababa",
+    });
+  }
+  columns.splice(columns.findIndex((c) => c.key === "kebele") + 1, 0, ...locationColumns(lockedArea));
   return {
     sheetName: "Volunteers",
     title: "Ethiopian Red Cross: Volunteer import",
     columns,
-    notes: ["The region is chosen on the Volunteers page before you upload, not in this file."],
+    regions: lockedRegion ? undefined : regions,
+    locations,
+    lockedRegionId: lockedRegion?.id,
+    lockedRegionName: lockedRegion?.name,
+    notes: [
+      lockedRegion
+        ? lockedNote(lockedRegion.name, lockedArea).replace("All members", "All volunteers")
+        : "Pick the Region first, then type the Zone and Woreda of that region exactly as on the Locations sheet.",
+    ],
   };
 }
