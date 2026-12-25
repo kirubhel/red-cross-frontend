@@ -18,8 +18,7 @@ import {
   Eye,
   EyeOff,
   Heart,
-  Award,
-  Check
+  Award
 } from "lucide-react";
 import api from "@/lib/api";
 import Header from "@/components/layout/Header";
@@ -179,7 +178,7 @@ export default function LoginExperience({ embedded = false, adminOnly = false }:
 
       const res = await api.post("/auth/login", {
         identifier: finalIdentifier,
-        password: isMemberId ? "" : password
+        password
       });
 
       // Check for multi-profile response
@@ -385,12 +384,6 @@ export default function LoginExperience({ embedded = false, adminOnly = false }:
                           required
                         />
                       </div>
-                      {isMemberId && !adminOnly && (
-                        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50 px-3.5 py-2 rounded-xl border border-emerald-200">
-                          <Check className="h-4 w-4 text-emerald-600 shrink-0" />
-                          <span>{t.auth.noPasswordNeeded}</span>
-                        </div>
-                      )}
                       {!adminOnly && (
                         <button
                           type="button"
@@ -407,7 +400,7 @@ export default function LoginExperience({ embedded = false, adminOnly = false }:
                       )}
                     </div>
 
-                  {!isMemberId && <div className="space-y-2">
+                  <div className="space-y-2">
                     <div className="flex justify-between items-center ml-1">
                       <Label htmlFor="password" className="text-[9px] font-black uppercase tracking-widest text-black/60">{t.auth.passwordLabel}</Label>
                       <Link href={`/${lang}/forgot-password`} className="text-[9px] font-black uppercase tracking-widest text-[#ED1C24] hover:opacity-60 transition-opacity">{t.auth.forgotPassword}</Link>
@@ -432,7 +425,7 @@ export default function LoginExperience({ embedded = false, adminOnly = false }:
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
-                  </div>}
+                  </div>
                 </div>
 
                 {error && (
