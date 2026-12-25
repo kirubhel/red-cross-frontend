@@ -64,35 +64,47 @@ const PROFESSIONS = [
 
 const VOLUNTEER_TYPES = ["General", "Youth", "Professional", "Leadership", "School club", "Youth club", "Other"];
 
-/** Saved form configs predate the profession and volunteer-type dropdowns. Add them at registration. */
+const CLASSIFICATIONS = ["General", "Youth", "Professional", "Leadership"];
+
+/** Applies the current volunteer form rules on top of whatever the saved config says. */
 function withVolunteerProfileFields(fields: any[]) {
-  const next = fields.map((field) => {
-    if (field.id === "grandfatherName") return { ...field, required: false };
-    if (field.id === "occupation" || field.id === "profession") {
-      return {
-        ...field,
-        id: field.id || "occupation",
-        label: "Profession",
-        type: "select",
-        placeholder: "Select profession",
-        options: field.options?.length ? field.options : PROFESSIONS.map((value) => ({ label: value, value })),
-      };
-    }
-    return field;
-  });
+  // Volunteer type replaces the separate youth / professional / leadership questions.
+  const next = fields
+    .filter((field) => !["youth", "professional", "leadership"].includes(field.id))
+    .map((field) => {
+      if (field.id === "grandfatherName" || field.id === "volunteerType") return { ...field, required: false };
+      if (field.id === "occupation" || field.id === "profession") {
+        return {
+          ...field,
+          id: field.id || "occupation",
+          label: "Profession",
+          type: "select",
+          placeholder: "Select profession",
+          options: field.options?.length ? field.options : PROFESSIONS.map((value) => ({ label: value, value })),
+        };
+      }
+      return field;
+    });
   if (!next.some((field) => field.id === "volunteerType")) {
     const at = next.findIndex((field) => field.id === "occupation" || field.id === "profession");
     const volunteerType = {
       id: "volunteerType",
       label: "Volunteer type",
       type: "select",
-      required: true,
+      required: false,
       placeholder: "Select volunteer type",
       options: VOLUNTEER_TYPES.map((value) => ({ label: value, value })),
     };
     if (at >= 0) next.splice(at + 1, 0, volunteerType);
     else next.push(volunteerType);
   }
+  // Educational background is mandatory and sits right after educational level.
+  const current = next.findIndex((field) => field.id === "educationalBackground");
+  const background = current >= 0
+    ? next.splice(current, 1)[0]
+    : { id: "educationalBackground", label: "Educational Background", type: "text", placeholder: "e.g. Nursing, Accounting" };
+  const level = next.findIndex(isEducationLevelField);
+  next.splice(level >= 0 ? level + 1 : next.length, 0, { ...background, required: true });
   return next;
 }
 
@@ -369,20 +381,19 @@ export default function VolunteerJoinPage() {
         }
         setStep(2);
     } else {
-        let finalAreas: string[] = [];
-        if (formData.general === "YES") finalAreas.push("General");
-        if (formData.youth === "YES") finalAreas.push("Youth");
-        if (formData.professional === "YES") finalAreas.push("Professional");
-        if (formData.leadership === "YES") finalAreas.push("Leadership");
-
-        if (finalAreas.length === 0 && (!formData.engagementAreas || formData.engagementAreas.length === 0)) {
+        const chosen: string[] = formData.engagementAreas || [];
+        if (formData.general !== "YES" && chosen.length === 0) {
             setError(t.join.engagementRequired);
             return;
         }
 
-        if (finalAreas.length === 0) {
-            finalAreas = [...(formData.engagementAreas || [])];
-        }
+        // The admin registry filters classifications by engagement area, so the volunteer type goes in too.
+        const otherArea = String(formData.otherEngagementArea || "").trim();
+        const finalAreas = Array.from(new Set([
+            ...(formData.general === "YES" ? ["General"] : []),
+            ...(CLASSIFICATIONS.includes(formData.volunteerType) ? [formData.volunteerType] : []),
+            ...chosen.map((area) => (area === "Other Services" && otherArea ? `Other Services: ${otherArea}` : area)),
+        ]));
 
         setLoading(true);
         try {

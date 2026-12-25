@@ -72,10 +72,12 @@ export const footerSocialIconOptions: Array<{ value: FooterSocialIcon; label: st
 ];
 
 export const defaultFooterSocialLinks: FooterSocialLink[] = [
-  { label: "Facebook", url: "https://www.facebook.com/EthiopianRedCrossSociety", icon: "facebook" },
-  { label: "Twitter / X", url: "https://twitter.com/EthioRedCross", icon: "twitter" },
-  { label: "Telegram", url: "https://t.me/ethiopianredcross", icon: "telegram" },
-  { label: "LinkedIn", url: "https://www.linkedin.com/company/ethiopian-red-cross-society", icon: "linkedin" },
+  { label: "Facebook", url: "https://www.facebook.com/pages/Ethiopian-Red-Cross-Society/473685059385180", icon: "facebook" },
+  { label: "LinkedIn", url: "https://www.linkedin.com/company/ethiopian-red-cross-society/", icon: "linkedin" },
+  { label: "Telegram", url: "https://t.me/ERCSHQ", icon: "telegram" },
+  { label: "X", url: "https://twitter.com/ethioredcross", icon: "twitter" },
+  { label: "YouTube", url: "https://www.youtube.com/@ethiopianredcross3516/", icon: "youtube" },
+  { label: "TikTok", url: "https://www.tiktok.com/@ercs1935", icon: "Video" },
 ];
 
 export const defaultFooterMissionLinks: FooterRouteLink[] = [

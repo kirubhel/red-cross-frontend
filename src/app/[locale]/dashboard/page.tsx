@@ -549,7 +549,7 @@ export default function DashboardPage() {
   const openUpgradeModal = async () => {
     setShowUpgradeModal(true);
     try {
-      const res = await api.get("/config/membership?only_active=true");
+      const res = await api.get("/config/membership?active=true");
       const allPlans = res.data?.plans || [];
       const lifetimePlans = allPlans.filter((p: any) =>
         (p.tier_type || "INDIVIDUAL").toUpperCase() === "INDIVIDUAL" &&

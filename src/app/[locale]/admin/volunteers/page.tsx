@@ -49,7 +49,8 @@ import { useImportFlow } from "@/components/admin/useImportFlow";
 import { buildTemplateWorkbook, downloadWorkbook } from "@/lib/excel-import";
 import { volunteerImportConfig } from "@/lib/import-columns";
 import { useLocationCatalog } from "@/components/admin/useLocationCatalog";
-import { getWoredaName, getZoneName } from "@/lib/constants";
+import { getWoredaName, getZoneName, zonelessZoneId } from "@/lib/constants";
+import { useZoneWoredaOptions } from "@/components/admin/useZoneWoredaOptions";
 import { getUserScope, type UserScope } from "@/lib/auth-scope";
 
 type VolunteerBenefitRecord = {
@@ -159,6 +160,8 @@ export default function VolunteersPage() {
   const [searchReady, setSearchReady] = useState(false);
   const [regionFilter, setRegionFilter] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [zoneFilter, setZoneFilter] = useState<string>("");
+  const [woredaFilter, setWoredaFilter] = useState<string>("");
   const [registrationFilter, setRegistrationFilter] = useState<DatePreset>("");
   const [registeredFrom, setRegisteredFrom] = useState("");
   const [registeredTo, setRegisteredTo] = useState("");
@@ -169,6 +172,12 @@ export default function VolunteersPage() {
   const [showModal, setShowModal] = useState(false);
   const [userScope, setUserScope] = useState<UserScope | null>(null);
   const isRegionLocked = Boolean(userScope && !userScope.isSuperAdmin && userScope.regionId);
+  const isZoneLocked = Boolean(userScope && (userScope.isZonalAdmin || userScope.isBranchOfficer || userScope.isWoredaAdmin) && userScope.zoneId);
+  const isWoredaLocked = Boolean(userScope?.isWoredaAdmin && userScope.woredaId);
+  // Regions without zonal branches have no zone question, only woredas.
+  const internalZone = zonelessZoneId(Number(regionFilter));
+  const woredaZone = internalZone || zoneFilter;
+  const { zones: zoneOptions, woredas: woredaOptions } = useZoneWoredaOptions(Number(regionFilter) || 0, woredaZone, !internalZone, true);
 
   // Performance & Ratings States
   const [performanceMap, setPerformanceMap] = useState<Record<string, PerformanceSummary>>({});
@@ -215,7 +224,11 @@ export default function VolunteersPage() {
     setRegisteredFrom(validLocalDate(from) ? from : "");
     setRegisteredTo(validLocalDate(to) ? to : "");
     setSearchReady(true);
-    setUserScope(getUserScope());
+    const scope = getUserScope();
+    setUserScope(scope);
+    if (!scope.isSuperAdmin && scope.regionId) setRegionFilter(scope.regionId);
+    if ((scope.isZonalAdmin || scope.isBranchOfficer || scope.isWoredaAdmin) && scope.zoneId) setZoneFilter(scope.zoneId);
+    if (scope.isWoredaAdmin && scope.woredaId) setWoredaFilter(scope.woredaId);
     fetchRegions();
     fetchPerformanceSummaries();
   }, []);
@@ -244,7 +257,7 @@ export default function VolunteersPage() {
   // Reset page to 1 when filters or search change
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, regionFilter, statusFilter, occupationFilter, areaFilter, classificationFilter, ratingFilter, tierFilter, registrationFilter, registeredFrom, registeredTo]);
+  }, [search, regionFilter, zoneFilter, woredaFilter, statusFilter, occupationFilter, areaFilter, classificationFilter, ratingFilter, tierFilter, registrationFilter, registeredFrom, registeredTo]);
 
   // Fetch volunteers when page, page size, or filters change
   useEffect(() => {
@@ -261,7 +274,7 @@ export default function VolunteersPage() {
       fetchVolunteers();
     }, 500);
     return () => clearTimeout(timer);
-  }, [searchReady, currentPage, pageSize, search, regionFilter, statusFilter, occupationFilter, areaFilter, classificationFilter, registrationFilter, registeredFrom, registeredTo]);
+  }, [searchReady, currentPage, pageSize, search, regionFilter, zoneFilter, woredaFilter, statusFilter, occupationFilter, areaFilter, classificationFilter, registrationFilter, registeredFrom, registeredTo]);
 
   const fetchRegions = async () => {
     try {
@@ -302,6 +315,8 @@ export default function VolunteersPage() {
       if (classificationFilter) finalSearch += ` class:${classificationFilter}`;
 
       const params = new URLSearchParams({ search: finalSearch, region: regionFilter, status: statusFilter, page: String(currentPage), page_size: String(pageSize) });
+      if (zoneFilter) params.set("zone_id", zoneFilter);
+      if (woredaFilter) params.set("woreda_id", woredaFilter);
       const bounds = dateBounds(registrationFilter, registeredFrom, registeredTo);
       if (bounds) {
         params.set("registered_from", bounds.from);
@@ -771,13 +786,50 @@ export default function VolunteersPage() {
                     <label className="text-[11px] font-bold uppercase tracking-wider text-gray-500 ml-1">Location/Region</label>
                     <select 
                         value={regionFilter}
-                        onChange={(e) => setRegionFilter(e.target.value)}
-                        className="w-full h-10 px-3 rounded-lg bg-white border border-gray-200 font-bold text-xs outline-none"
+                        onChange={(e) => { setRegionFilter(e.target.value); setZoneFilter(""); setWoredaFilter(""); }}
+                        disabled={isRegionLocked}
+                        className="w-full h-10 px-3 rounded-lg bg-white border border-gray-200 font-bold text-xs outline-none disabled:opacity-60"
                     >
                         <option value="">All Regions</option>
                         {regions.map(r => (
                             <option key={r.id} value={r.id}>{r.name}</option>
                         ))}
+                    </select>
+                </div>
+
+                {!internalZone && (
+                <div className="space-y-1">
+                    <label htmlFor="vf-zone" className="text-[11px] font-bold uppercase tracking-wider text-gray-500 ml-1">Zone / sub-city</label>
+                    <select
+                        id="vf-zone"
+                        value={zoneFilter}
+                        onChange={(e) => { setZoneFilter(e.target.value); setWoredaFilter(""); }}
+                        disabled={isZoneLocked || !regionFilter}
+                        className="w-full h-10 px-3 rounded-lg bg-white border border-gray-200 font-bold text-xs outline-none disabled:opacity-60"
+                    >
+                        <option value="">{regionFilter ? "All zones" : "Choose a region first"}</option>
+                        {zoneOptions.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
+                        {isZoneLocked && !zoneOptions.some(z => z.id === zoneFilter) && (
+                            <option value={zoneFilter}>{getZoneName(zoneFilter, regionFilter)}</option>
+                        )}
+                    </select>
+                </div>
+                )}
+
+                <div className="space-y-1">
+                    <label htmlFor="vf-woreda" className="text-[11px] font-bold uppercase tracking-wider text-gray-500 ml-1">Woreda</label>
+                    <select
+                        id="vf-woreda"
+                        value={woredaFilter}
+                        onChange={(e) => setWoredaFilter(e.target.value)}
+                        disabled={isWoredaLocked || !woredaZone}
+                        className="w-full h-10 px-3 rounded-lg bg-white border border-gray-200 font-bold text-xs outline-none disabled:opacity-60"
+                    >
+                        <option value="">{woredaZone ? "All woredas" : "Choose a zone first"}</option>
+                        {woredaOptions.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                        {isWoredaLocked && !woredaOptions.some(w => w.id === woredaFilter) && (
+                            <option value={woredaFilter}>{getWoredaName(woredaFilter, zoneFilter)}</option>
+                        )}
                     </select>
                 </div>
 
@@ -848,7 +900,9 @@ export default function VolunteersPage() {
                 <div className="flex items-end pb-0.5 justify-end">
                     <Button 
                         onClick={() => {
-                            setRegionFilter("");
+                            if (!isRegionLocked) setRegionFilter("");
+                            if (!isZoneLocked) setZoneFilter("");
+                            if (!isWoredaLocked) setWoredaFilter("");
                             setStatusFilter("");
                             setRatingFilter("ALL");
                             setTierFilter("ALL");
